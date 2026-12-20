@@ -338,35 +338,44 @@ html.fari-embed #__next {
 .mf-chat-form {
   display: grid;
   gap: 8px;
-  margin-left: 40px;
+  width: 100%;
   background: white;
   border-radius: 12px;
   padding: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--navy) 16%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--yellow) 28%, transparent);
 }
 .mf-chat-form button[type="submit"] {
-  min-height: 38px;
+  min-height: 36px;
   font-size: 13px;
   font-weight: 650;
   border-radius: 8px;
-  color: var(--on-accent);
-  background: var(--yellow);
+  color: var(--on-navy);
+  background: var(--navy);
 }
 .mf-chat-form label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   display: block;
   min-width: 0;
+  color: var(--navy);
 }
 .mf-chat-form > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.mf-chat-form > div strong {
+  color: var(--navy);
+  font-size: 13px;
 }
 .mf-chat-form > div button {
   width: 27px;
   height: 27px;
   border-radius: 50%;
+  color: var(--navy);
 }
 .mf-chat-form input,
 .mf-chat-form textarea,
@@ -374,14 +383,26 @@ html.fari-embed #__next {
   display: block;
   min-width: 0;
   width: 100%;
-  margin-top: 4px;
-  padding: 8px 10px;
+  margin-top: 3px;
+  padding: 6px 9px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 7px;
   background: white;
+  color: #142033;
   font-weight: 400;
-  font-size: 14px;
-  outline-color: var(--navy);
+  font-size: 12px;
+  line-height: 16px;
+  outline: none;
+}
+.mf-chat-form textarea {
+  min-height: 56px;
+  resize: vertical;
+}
+.mf-chat-form input:focus,
+.mf-chat-form textarea:focus,
+.mf-chat-form select:focus {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yellow) 35%, transparent);
 }
 .mf-chat-form button:disabled {
   opacity: 0.7;
@@ -399,17 +420,19 @@ html.fari-embed #__next {
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 12px 10px;
+  gap: 5px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  background: #fafbfc;
 }
 .mf-chat-quick button {
   border-radius: 999px;
   border: 1px solid var(--line);
-  color: #142033;
+  color: #344054;
   background: white;
-  padding: 6px 10px;
-  font-size: 12px;
-  line-height: 16px;
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 14px;
   font-weight: 600;
 }
 .mf-chat-quick button:disabled {
@@ -436,9 +459,12 @@ html.fari-embed #__next {
   background: white;
   outline: none;
 }
-.mf-chat-compose input::placeholder,
+.mf-chat-compose input::placeholder {
+  color: #98a2b3;
+}
 .mf-chat-form :is(input, textarea)::placeholder {
   color: #98a2b3;
+  font-size: 12px;
 }
 .mf-chat-compose input:focus {
   border-color: var(--navy);
@@ -450,6 +476,12 @@ html.fari-embed #__next {
   background: var(--yellow);
   color: var(--on-accent);
 }
+.mf-chat-compose button:not(:disabled):hover,
+.mf-chat-form button[type="submit"]:not(:disabled):hover,
+.mf-chat-restart:hover,
+.mf-chat-confirm button:first-of-type:hover {
+  filter: brightness(0.96);
+}
 .mf-chat-compose button:disabled {
   opacity: 0.45;
 }
@@ -460,6 +492,7 @@ html.fari-embed #__next {
   .mf-chat-quick button:not(:disabled):hover {
     border-color: var(--navy);
     color: var(--navy);
+    background: color-mix(in srgb, var(--yellow) 18%, white);
   }
 }
 .mf-chat-panel.mf-phone {
@@ -469,14 +502,9 @@ html.fari-embed #__next {
   padding-top: calc(12px + env(safe-area-inset-top));
 }
 .mf-chat-panel.mf-phone .mf-chat-compose input,
-.mf-chat-panel.mf-phone .mf-chat-form :is(input, textarea, select) {
+.mf-chat-panel.mf-phone .mf-chat-form :is(input, textarea, select),
+.mf-chat-panel.mf-phone .mf-chat-form :is(input, textarea)::placeholder {
   font-size: 16px;
-}
-@media (max-width: 640px) {
-  .mf-chat-compose input,
-  .mf-chat-form :is(input, textarea, select) {
-    font-size: 16px;
-  }
 }
 .mf-credit {
   background: white;

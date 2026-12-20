@@ -41,6 +41,7 @@ export function defaults(site) {
     },
     form: {
       trigger: "after_first",
+      required: false,
       title: "Request a Quote",
       submit: "Submit Request",
       fields: [
@@ -170,6 +171,7 @@ export function validateSettings(site, body) {
   next.form.trigger = triggers.includes(next.form.trigger)
     ? next.form.trigger
     : "after_first";
+  next.form.required = !!next.form.required;
   next.form.title = clean(next.form.title, 80);
   next.form.submit = clean(next.form.submit, 40);
   next.form.fields = (next.form.fields || []).slice(0, 12).map(field);

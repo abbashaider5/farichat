@@ -40,7 +40,22 @@ export default function Chat({ site: s, preview, token, phone }) {
   const [messages, setMessages] = useState(() =>
     read(key, [{ role: "assistant", content: s.greeting, time: Date.now() }]),
   );
-  const [quote, setQuote] = useState(s.form?.trigger === "start");
+  const mustFill = !!s.form?.required;
+  const [submitted, setSubmitted] = useState(() => {
+    try {
+      return localStorage.getItem(key + "lead") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [skipped, setSkipped] = useState(() =>
+    s.form?.required ? false : read(key + "skipped", false),
+  );
+  const [quote, setQuote] = useState(() => {
+    if (submitted) return false;
+    if (read(key + "quote", false)) return true;
+    return s.form?.trigger === "start" && (mustFill || !skipped);
+  });
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
   const [error, setError] = useState("");
@@ -49,13 +64,6 @@ export default function Chat({ site: s, preview, token, phone }) {
   const [confirm, setConfirm] = useState(false);
   const [ended, setEnded] = useState(() => read(key + "ended", false));
   const [saved, setSaved] = useState(() => profile());
-  const [submitted, setSubmitted] = useState(() => {
-    try {
-      return localStorage.getItem(key + "lead") === "1";
-    } catch {
-      return false;
-    }
-  });
   const end = useRef(null);
   const log = useRef(null);
   const idle = useRef(null);
@@ -64,8 +72,10 @@ export default function Chat({ site: s, preview, token, phone }) {
     store(key + "session", sid);
     store(key, messages);
     store(key + "ended", ended);
+    store(key + "skipped", skipped);
+    store(key + "quote", quote);
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, view, typing, quote, error, ended, sid]);
+  }, [messages, view, typing, quote, error, ended, sid, skipped]);
   useEffect(() => {
     if (!preview) parent.postMessage({ fariState: ended ? "ended" : view }, "*");
     if (view !== "hello") store(key + "closed", true);
@@ -139,6 +149,8 @@ export default function Chat({ site: s, preview, token, phone }) {
     setEnded(false);
     setAskEnd(false);
     setQuote(s.form?.trigger === "start");
+    setSkipped(false);
+    store(key + "quote", s.form?.trigger === "start");
     setSubmitted(false);
     setError("");
     try {
@@ -208,7 +220,8 @@ export default function Chat({ site: s, preview, token, phone }) {
             }
           }
         }
-        if (!submitted && meta.showQuote) setQuote(true);
+        if (!submitted && meta.showQuote && (mustFill || !skipped || isQuote))
+          setQuote(true);
         if (meta.askEnd) setAskEnd(true);
       } else {
         setMessages([
@@ -220,7 +233,8 @@ export default function Chat({ site: s, preview, token, phone }) {
             links: b.links,
           },
         ]);
-        if (!submitted && b.showQuote) setQuote(true);
+        if (!submitted && b.showQuote && (mustFill || !skipped || isQuote))
+          setQuote(true);
         if (b.askEnd) setAskEnd(true);
       }
     } catch (e) {
@@ -376,13 +390,18 @@ export default function Chat({ site: s, preview, token, phone }) {
               <form onSubmit={submit} className="mf-chat-form" dir="auto">
                 <div>
                   <strong>{s.form?.title || "Request a Quote"}</strong>
-                  <button
-                    type="button"
-                    onClick={() => setQuote(false)}
-                    aria-label="Close"
-                  >
-                    <X size={16} />
-                  </button>
+                  {!mustFill && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSkipped(true);
+                        setQuote(false);
+                      }}
+                      aria-label="Close"
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
                 </div>
                 {fields.map((field) => (
                   <label key={field.id}>
@@ -394,7 +413,7 @@ export default function Chat({ site: s, preview, token, phone }) {
                         required={field.required}
                         placeholder={field.placeholder}
                         defaultValue={saved[field.id] || ""}
-                        rows={3}
+                        rows={2}
                       />
                     ) : field.type === "dropdown" ? (
                       <select
@@ -446,7 +465,10 @@ export default function Chat({ site: s, preview, token, phone }) {
                   <button
                     key={tag.id}
                     disabled={typing}
-                    onClick={() => ask(tag.message, /quote/i.test(tag.message))}
+                    onClick={() => {
+                      if (/quote/i.test(tag.message)) setSkipped(false);
+                      ask(tag.message, /quote/i.test(tag.message));
+                    }}
                   >
                     {tag.text}
                   </button>
@@ -458,7 +480,10 @@ export default function Chat({ site: s, preview, token, phone }) {
                   )) && (
                   <button
                     disabled={typing}
-                    onClick={() => ask(s.form?.title || "Request a Quote", true)}
+                    onClick={() => {
+                      setSkipped(false);
+                      ask(s.form?.title || "Request a Quote", true);
+                    }}
                   >
                     {s.form?.title || "Request a Quote"}
                   </button>
@@ -468,23 +493,28 @@ export default function Chat({ site: s, preview, token, phone }) {
               </button>
             </div>
           )}
-          <form
-            className="mf-chat-compose"
-            onSubmit={(e) => {
-              e.preventDefault();
-              ask(draft);
-            }}
-          >
-            <input
-              maxLength={1200}
-              placeholder={"Ask " + s.bot + " anything…"}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-            <button aria-label="Send" disabled={typing || busy || !draft.trim()}>
-              <Send size={18} />
-            </button>
-          </form>
+          {!quote && (
+            <form
+              className="mf-chat-compose"
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask(draft);
+              }}
+            >
+              <input
+                maxLength={1200}
+                placeholder={"Ask " + s.bot + " anything…"}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <button
+                aria-label="Send"
+                disabled={typing || busy || !draft.trim()}
+              >
+                <Send size={18} />
+              </button>
+            </form>
+          )}
         </>
       )}
       {s.poweredBy?.enabled && (

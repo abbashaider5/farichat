@@ -30,7 +30,7 @@
     frame.style.width = open
       ? mobile
         ? "100vw"
-        : "380px"
+        : "410px"
       : last === "hello"
         ? "300px"
         : last === "minimized"
@@ -39,7 +39,7 @@
     frame.style.height = open
       ? mobile
         ? "100dvh"
-        : Math.min(560, innerHeight - 32) + "px"
+        : Math.min(620, innerHeight - 32) + "px"
       : last === "hello"
         ? "188px"
         : "76px";

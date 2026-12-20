@@ -547,13 +547,13 @@ a.link-btn {
   margin-bottom: 18px;
 }
 .modal.preview {
-  width: min(438px, 96vw);
+  width: min(468px, 96vw);
   background: #f6f8fb;
 }
 .preview iframe {
   border: none;
   width: 100%;
-  height: min(560px, 72dvh);
+  height: min(620px, 76dvh);
   display: block;
 }
 .pair {

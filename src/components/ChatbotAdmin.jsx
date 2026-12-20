@@ -156,6 +156,24 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
             <option value="price">Only when price or a quote is asked</option>
           </select>
         </label>
+        <label>
+          Form filling
+          <select
+            value={edit.form.required ? "required" : "optional"}
+            onChange={(e) =>
+              set({
+                form: { ...edit.form, required: e.target.value === "required" },
+              })
+            }
+          >
+            <option value="optional">
+              Optional — visitors can close the form and continue chatting
+            </option>
+            <option value="required">
+              Required — visitors must fill the form to continue
+            </option>
+          </select>
+        </label>
         {edit.form.fields.map((field, i) => (
           <div className="builder" key={field.id + i}>
             <div className="pair">

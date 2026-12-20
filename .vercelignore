@@ -1,0 +1,7 @@
+.local
+.env*
+models
+node_modules
+.next
+.next-dev
+*.tsbuildinfo

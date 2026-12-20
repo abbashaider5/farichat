@@ -1,0 +1,29 @@
+import {
+  admin,
+  site,
+  allowed,
+  limit,
+  issue,
+  clean,
+  check,
+  fail,
+} from "../../lib/server";
+export default async function start(req, res) {
+  try {
+    limit(req, "start", 40);
+    const s = await site(clean(req.query.id)),
+      origin = req.headers.origin;
+    const preview =
+      admin(req) && origin && new URL(origin).host === req.headers.host;
+    check(
+      req.method === "POST" && (preview || (s.active && allowed(s, origin))),
+      "Domain not allowed",
+      403,
+    );
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ token: issue("widget:" + s.id + ":", 4) });
+  } catch (e) {
+    fail(e, res);
+  }
+}

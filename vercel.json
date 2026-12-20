@@ -1,0 +1,1 @@
+{"framework":"nextjs","buildCommand":"npm run build","functions":{"src/pages/api/*.js":{"maxDuration":60}}}

@@ -1,0 +1,35 @@
+{
+  "name": "fari-ai",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "node scripts/ensure-model.mjs && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^15.5.10",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "@fontsource-variable/inter": "^5.1.0",
+    "lucide-react": "^0.540.0",
+    "@vercel/blob": "^2.3.0",
+    "@huggingface/transformers": "4.3.2",
+    "onnxruntime-node": "1.30.0",
+    "sharp": "0.35.6",
+    "mammoth": "^1.11.0",
+    "pdfjs-dist": "^5.4.624",
+    "exceljs": "^4.4.0",
+    "cheerio": "^1.1.2",
+    "undici": "^7.24.0",
+    "ipaddr.js": "^2.3.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0",
+    "@types/react": "^19.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react-dom": "^19.0.0",
+    "prettier": "^3.6.2"
+  }
+}

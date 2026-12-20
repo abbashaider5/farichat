@@ -1,0 +1,735 @@
+import { useState, useEffect } from "react";
+import {
+  Globe,
+  ChevronDown,
+  Plus,
+  LogOut,
+  BookOpen,
+  Settings2,
+  Code2,
+  MessagesSquare,
+  Play,
+  Trash2,
+  ArrowRight,
+  FileText,
+  Upload,
+  Link2,
+  Copy,
+  Check,
+  X,
+  Users,
+  Database,
+  Layers,
+  PanelLeft,
+  ShieldCheck,
+  Download,
+  Search,
+  BarChart3,
+} from "lucide-react";
+const pages = [
+  ["Knowledge", BookOpen],
+  ["Conversations", MessagesSquare],
+  ["Leads", Users],
+  ["Insights", BarChart3],
+  ["Appearance", Settings2],
+  ["Install", Code2],
+];
+const defaults = {
+  name: "",
+  domain: "",
+  id: "",
+  bot: "Fari",
+  instructions: "",
+  greeting: "Hi! How can I help you today?",
+  avatar: "",
+  active: true,
+  navy: "#0a2239",
+  accent: "#ffc107",
+};
+function Logo() {
+  return (
+    <div className="brand">
+      <i>
+        <b />
+        <b />
+        <b />
+      </i>
+      Fari <span>AI</span>
+    </div>
+  );
+}
+async function api(action, data = {}, path = "manage") {
+  const r = await fetch("/api/" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...data, action }),
+  });
+  const result = await r
+    .json()
+    .catch(() => ({ error: "Could not complete this request." }));
+  if (!r.ok) throw Error(result.error);
+  return result;
+}
+export default function Home() {
+  const [sites, setSites] = useState(null),
+    [auth, setAuth] = useState("loading"),
+    [id, choose] = useState(""),
+    [tab, setTab] = useState("Knowledge"),
+    [modal, setModal] = useState(""),
+    [menu, toggle] = useState(false);
+  const [busy, start] = useState(false),
+    [error, err] = useState(""),
+    [notice, tell] = useState(""),
+    [docs, setDocs] = useState([]),
+    [events, setEvents] = useState([]),
+    [cursor, setCursor] = useState(""),
+    [filter, search] = useState("");
+  const [edit, setEdit] = useState(defaults),
+    [kind, mode] = useState("Text"),
+    [name, title] = useState(""),
+    [text, write] = useState(""),
+    [url, link] = useState("");
+  const s = sites?.find((v) => v.id === id);
+  async function load(selected) {
+    const { sites } = await api("list");
+    setSites(sites);
+    setAuth("ok");
+    choose(selected || sites[0]?.id || "");
+  }
+  useEffect(() => {
+    load().catch(() => setAuth("login"));
+  }, []);
+  async function run(f) {
+    if (busy) return;
+    start(true);
+    err("");
+    tell("");
+    try {
+      await f();
+    } catch (e) {
+      if (e.message === "Sign in required") setAuth("login");
+      err(e.message);
+    } finally {
+      start(false);
+    }
+  }
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => tell(""), 5000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  useEffect(() => {
+    let current = true;
+    if (!s) return;
+    setEdit({ ...s, sheet: "" });
+    setDocs([]);
+    setEvents([]);
+    setCursor("");
+    search("");
+    err("");
+    api("detail", { id })
+      .then((r) => {
+        if (current) setDocs(r.sources);
+      })
+      .catch((e) => current && err(e.message));
+    if (["Conversations", "Leads", "Insights"].includes(tab))
+      api("events", { id })
+        .then((r) => {
+          if (current) {
+            setEvents(r.rows);
+            setCursor(r.cursor);
+          }
+        })
+        .catch((e) => current && err(e.message));
+    return () => {
+      current = false;
+    };
+  }, [s, tab]);
+  const banner = error ? (
+    <div className="error" role="alert">
+      {error}
+    </div>
+  ) : null;
+  if (auth !== "ok")
+    return (
+      <main className="login">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const password = e.target.elements.password.value;
+            run(async () => {
+              await api("login", { password });
+              await load();
+            });
+          }}
+        >
+          <Logo />
+          <h1>Welcome back</h1>
+          <p>Sign in to manage your AI assistants.</p>
+          {banner}
+          <label>
+            Admin password
+            <input
+              name="password"
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              type="password"
+              required
+            />
+          </label>
+          <button className="primary" disabled={busy || auth === "loading"}>
+            {busy || auth === "loading" ? "Connecting…" : "Sign in"}{" "}
+            <ArrowRight />
+          </button>
+          <small>
+            <ShieldCheck /> Private workspace
+          </small>
+        </form>
+      </main>
+    );
+  function close() {
+    setModal("");
+    err("");
+    setEdit(s || defaults);
+  }
+  function open(v) {
+    err("");
+    toggle(false);
+    setModal(v);
+    if (v === "new") setEdit(defaults);
+    if (v === "train") {
+      title("");
+      write("");
+      mode("Text");
+      link("");
+    }
+  }
+  const field = (key, label, type = "text", required = false) => (
+    <label>
+      {label}
+      <input
+        type={type}
+        required={required}
+        value={edit[key] || ""}
+        onChange={(e) => setEdit({ ...edit, [key]: e.target.value })}
+      />
+    </label>
+  );
+  const settings = (creating) => (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(async () => {
+          const result = await api("save", { ...edit, create: creating });
+          await load(result.site.id);
+          close();
+          if (creating) setTab("Knowledge");
+          tell(
+            creating
+              ? "Website added. Add your first source."
+              : "Settings saved.",
+          );
+        });
+      }}
+    >
+      <div className="pair">
+        {field("name", "Company name", "text", true)}
+        {field("domain", "Domain · example.com", "text", true)}
+      </div>
+      {creating &&
+        field(
+          "id",
+          "Website ID · lowercase letters, numbers and hyphens",
+          "text",
+          true,
+        )}
+      <div className="pair">
+        {field("bot", "Assistant name", "text", true)}
+        {field("avatar", "Avatar URL · optional", "url")}
+      </div>
+      <div className="pair">
+        {field("navy", "Header color", "color")}
+        {field("accent", "Accent color", "color")}
+      </div>
+      {field("greeting", "Welcome message", "text", true)}
+      <label>
+        Assistant instructions
+        <textarea
+          rows="4"
+          value={edit.instructions}
+          onChange={(e) => setEdit({ ...edit, instructions: e.target.value })}
+          placeholder="Tone, product guidance and company-specific rules"
+        />
+      </label>
+      {field(
+        "sheet",
+        edit.connected
+          ? "Google Apps Script · connected, leave blank to keep"
+          : "Google Apps Script URL · optional",
+        "password",
+      )}
+      <label className="inline">
+        <input
+          type="checkbox"
+          checked={edit.active}
+          onChange={(e) => setEdit({ ...edit, active: e.target.checked })}
+        />
+        Enable widget on this domain and www
+      </label>
+      <button className="primary" disabled={busy}>
+        {creating ? "Create website" : "Save changes"} <ArrowRight />
+      </button>
+    </form>
+  );
+  const visible = events.filter(
+    (e) => e.type === (tab === "Leads" ? "lead" : "chat"),
+  );
+  const chats = events.filter((e) => e.type === "chat");
+  const rows = docs.filter((d) =>
+    d.name.toLowerCase().includes(filter.toLowerCase()),
+  );
+  const snippet =
+    '<script src="' +
+    location.origin +
+    '/widget.js" data-bot-id="' +
+    id +
+    '" defer></script>';
+  function extract(payload) {
+    run(async () => {
+      const data = await api("extract", { id, ...payload }, "extract");
+      write(data.text);
+      if (data.truncated)
+        err(
+          "First 60,000 characters loaded. Split the remaining text into another source.",
+        );
+    });
+  }
+  const count = docs.reduce((sum, d) => sum + d.count, 0);
+  function stats(items) {
+    return (
+      <div className="stats">
+        {items.map(([label, value, Icon]) => (
+          <div key={label}>
+            <i>
+              <Icon />
+            </i>
+            <div>
+              <small>{label}</small>
+              <b>{value}</b>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <main className={"app " + (menu ? "menu" : "")}>
+      <aside>
+        <Logo />
+        <div className="switch">
+          <Globe />
+          <div>
+            {s?.name || "Select website"}
+            <small>{s?.domain || "Your workspace"}</small>
+          </div>
+          <ChevronDown />
+          <select
+            aria-label="Website"
+            value={id}
+            disabled={busy}
+            onChange={(e) => {
+              choose(e.target.value);
+              setTab("Knowledge");
+              toggle(false);
+            }}
+          >
+            {sites.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button className="new" onClick={() => open("new")}>
+          <Plus />
+          Add website
+        </button>
+        <h5>Workspace</h5>
+        {pages.map(([label, Icon], i) => (
+          <div key={label}>
+            {i === 4 && <h5>Configuration</h5>}
+            <button
+              disabled={!s || busy}
+              className={label === tab ? "selected" : ""}
+              onClick={() => {
+                setTab(label);
+                toggle(false);
+              }}
+            >
+              <Icon />
+              {label}
+            </button>
+          </div>
+        ))}
+        <button
+          className="exit"
+          onClick={() =>
+            run(async () => {
+              await api("logout");
+              location.reload();
+            })
+          }
+        >
+          <LogOut />
+          Sign out
+        </button>
+      </aside>
+      <section className="work">
+        <header>
+          <button className="mobile" onClick={() => toggle(!menu)}>
+            <PanelLeft />
+          </button>
+          <span>Websites</span> / <strong>{s?.name}</strong>
+          {s && (
+            <>
+              <em className={s.active ? "" : "off"}>
+                {s.active ? "Enabled" : "Disabled"}
+              </em>
+              <button onClick={() => open("preview")}>
+                <Play />
+                Test assistant
+              </button>
+            </>
+          )}
+        </header>
+        <div className="inner">
+          {!modal && banner}
+          {notice && <div className="success">{notice}</div>}
+          {!s ? (
+            <button className="primary" onClick={() => open("new")}>
+              Add your first website
+            </button>
+          ) : (
+            <>
+              <div className="row">
+                <div>
+                  <h1>{tab === "Knowledge" ? "Knowledge base" : tab}</h1>
+                  <p>
+                    {
+                      {
+                        Knowledge:
+                          "Manage the information " +
+                          s.bot +
+                          " uses to answer questions.",
+                        Conversations:
+                          "Recent exchanges with " +
+                          s.bot +
+                          ", including admin previews.",
+                        Leads: "Quote requests saved for " + s.domain + ".",
+                        Appearance:
+                          "Customize your assistant and control access.",
+                        Install: "Add the assistant to your website.",
+                        Insights:
+                          "Activity for the loaded events, including preview chats.",
+                      }[tab]
+                    }
+                  </p>
+                </div>
+                {tab === "Knowledge" && (
+                  <button className="primary" onClick={() => open("train")}>
+                    <Plus />
+                    Add source
+                  </button>
+                )}
+              </div>
+              {tab === "Knowledge" && (
+                <>
+                  {stats([
+                    ["Sources", docs.length, Layers],
+                    ["Indexed passages", count, Database],
+                    ["Assistant", s.bot, MessagesSquare],
+                  ])}
+                  <article>
+                    <div className="row">
+                      <h2>Training sources</h2>
+                      <label className="search">
+                        <Search />
+                        <input
+                          aria-label="Search"
+                          value={filter}
+                          onChange={(e) => search(e.target.value)}
+                          placeholder="Search sources"
+                        />
+                      </label>
+                    </div>
+                    <div className="tr heading">
+                      <span>Source</span>
+                      <span>Passages</span>
+                      <span>Status</span>
+                      <span />
+                    </div>
+                    {rows.map((d) => (
+                      <div className="tr" key={d.id}>
+                        <div className="source">
+                          <i>
+                            <FileText />
+                          </i>
+                          <div>
+                            {d.name}
+                            <small>
+                              {new Date(d.created).toLocaleDateString("en-GB", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </small>
+                          </div>
+                        </div>
+                        <b>{d.count}</b>
+                        <em>Indexed</em>
+                        <button
+                          title="Remove source"
+                          aria-label={"Remove " + d.name}
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Remove " + d.name + " from this assistant?",
+                              )
+                            )
+                              run(async () => {
+                                await api("remove", { id, source: d.id });
+                                setDocs(docs.filter((x) => x.id !== d.id));
+                                tell("Source removed.");
+                              });
+                          }}
+                        >
+                          <Trash2 />
+                        </button>
+                      </div>
+                    ))}
+                    {!rows.length && (
+                      <p className="empty">
+                        {filter
+                          ? "No matching sources."
+                          : "Add a source to train your assistant."}
+                      </p>
+                    )}
+                  </article>
+                  <div className="tip">
+                    <BookOpen />
+                    <div>
+                      <h3>Teach {s.bot} something new</h3>
+                      <p>
+                        Paste FAQs, import a web page or upload a product guide.
+                        Review the text before indexing it for {s.domain}.
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {tab === "Appearance" && (
+                <article className="padding">{settings(false)}</article>
+              )}
+              {tab === "Install" && (
+                <article className="padding stack">
+                  <h2>Embed on {s.domain}</h2>
+                  <p>
+                    Paste this once before the closing body tag on each page.
+                    Only the registered HTTPS domain and its www version can
+                    embed this assistant.
+                  </p>
+                  <pre>{snippet}</pre>
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      run(async () => {
+                        await navigator.clipboard.writeText(snippet);
+                        tell("Copied");
+                      })
+                    }
+                  >
+                    <Copy />
+                    Copy snippet
+                  </button>
+                </article>
+              )}
+              {tab === "Insights" &&
+                stats([
+                  ["Messages", chats.length, MessagesSquare],
+                  [
+                    "Sessions",
+                    new Set(chats.map((e) => e.session)).size,
+                    Users,
+                  ],
+                  ["Leads", events.length - chats.length, Layers],
+                ])}
+              {["Leads", "Conversations"].includes(tab) && (
+                <article>
+                  {visible.map((e) => (
+                    <div className="event" key={e.id}>
+                      <small>
+                        {new Date(e.date).toLocaleString()} ·{" "}
+                        {e.session?.slice(0, 8)} {e.delivery}
+                      </small>
+                      <h3>{e.name || e.question}</h3>
+                      <p>{e.reply || e.phone + " · " + e.email}</p>
+                    </div>
+                  ))}
+                  {!visible.length && (
+                    <p className="empty">
+                      No {tab.toLowerCase()} in these events.
+                    </p>
+                  )}
+                </article>
+              )}
+              {cursor && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const d = await api("events", { id, cursor });
+                      setEvents([...events, ...d.rows]);
+                      setCursor(d.cursor);
+                    })
+                  }
+                >
+                  Load older events
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+      {modal && (
+        <div className="shade">
+          <div className={"modal " + modal}>
+            <div className="row">
+              <h2>
+                {modal === "train"
+                  ? "Add training source"
+                  : modal === "preview"
+                    ? "Test assistant"
+                    : "Add website"}
+              </h2>
+              <button onClick={close} disabled={busy}>
+                <X />
+              </button>
+            </div>
+            {banner}
+            {modal === "new" && settings(true)}
+            {modal === "preview" && (
+              <iframe
+                title="Assistant preview"
+                src={"/embed?preview=1&id=" + id}
+              />
+            )}
+            {modal === "train" && (
+              <div className="stack">
+                <div className="tabs">
+                  {["Text", "FAQ", "URL", "File"].map((k) => (
+                    <button
+                      disabled={busy}
+                      className={kind === k ? "active" : ""}
+                      key={k}
+                      onClick={() => {
+                        mode(k);
+                        write("");
+                        title("");
+                        err("");
+                      }}
+                    >
+                      {k}
+                    </button>
+                  ))}
+                </div>
+                {kind === "URL" && (
+                  <>
+                    <input
+                      placeholder={"https://" + s.domain}
+                      value={url}
+                      onChange={(e) => link(e.target.value)}
+                    />
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        title(url);
+                        extract({ url });
+                      }}
+                    >
+                      Import page
+                    </button>
+                  </>
+                )}
+                {kind === "File" && (
+                  <label>
+                    PDF, DOCX, XLSX, CSV, TXT or Markdown · 2.8 MB max
+                    <input
+                      disabled={busy}
+                      type="file"
+                      accept=".pdf,.docx,.xlsx,.csv,.txt,.md"
+                      onChange={(e) => {
+                        const file = e.target.files[0];
+                        if (!file) return;
+                        if (file.size > 2800000) return err("File too large");
+                        title(file.name);
+                        const reader = new FileReader();
+                        reader.onload = () =>
+                          extract({
+                            data: reader.result.split(",")[1],
+                            name: file.name,
+                          });
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                )}
+                <label>
+                  {kind === "FAQ" ? "Question" : "Source name"}
+                  <input
+                    maxLength={120}
+                    value={name}
+                    onChange={(e) => title(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {kind === "FAQ" ? "Answer" : "Review text"}
+                  <textarea
+                    rows={7}
+                    value={text}
+                    maxLength={60000}
+                    onChange={(e) => write(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="primary"
+                  disabled={!text.trim() || !name.trim() || busy}
+                  onClick={() =>
+                    run(async () => {
+                      const r = await api(
+                        "train",
+                        {
+                          id,
+                          name,
+                          text: kind === "FAQ" ? name + "\n" + text : text,
+                        },
+                        "train",
+                      );
+                      setDocs([r.doc, ...docs]);
+                      close();
+                      tell("Training complete.");
+                    })
+                  }
+                >
+                  {busy ? "Processing…" : "Train assistant"} <ArrowRight />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

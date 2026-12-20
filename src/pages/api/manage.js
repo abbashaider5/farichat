@@ -1,0 +1,123 @@
+import {
+  guard,
+  check,
+  fail,
+  save,
+  sites,
+  site,
+  sources,
+  view,
+  events,
+  del,
+  issue,
+  equal,
+  limit,
+  valid,
+  clean,
+} from "../../lib/server";
+export default async function handler(req, res) {
+  try {
+    const b = req.body || {},
+      a = b.action;
+    if (a === "login") {
+      limit(req, "login", 8);
+      check(
+        req.method === "POST" &&
+          req.headers["content-type"]?.startsWith("application/json") &&
+          process.env.ADMIN_PASSWORD &&
+          equal(clean(b.password), process.env.ADMIN_PASSWORD),
+        "Invalid password",
+        401,
+      );
+      res.setHeader(
+        "Set-Cookie",
+        "fari_admin=" +
+          issue("admin:" + process.env.ADMIN_PASSWORD, 12) +
+          "; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200" +
+          (process.env.VERCEL ? "; Secure" : ""),
+      );
+      return res.json({ ok: true });
+    }
+    guard(req, res);
+    if (a === "logout") {
+      res.setHeader("Set-Cookie", "fari_admin=; HttpOnly; Path=/; Max-Age=0");
+      return res.json({ ok: true });
+    }
+    const all = await sites();
+    if (a === "list") return res.json({ sites: all.map(view) });
+    const id = clean(b.id);
+    check(
+      valid(id),
+      "Use a lowercase website ID with letters, numbers and hyphens.",
+    );
+    if (a === "save") {
+      const old = all.find((s) => s.id === id);
+      check(b.create ? !old : !!old, "Website ID unavailable");
+      const domain = clean(b.domain)
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .replace(/^www\./, "")
+        .replace(/\/$/, "");
+      check(
+        /^(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/.test(domain) &&
+          !all.some((s) => s.domain === domain && s.id !== id),
+        "Enter a unique website domain.",
+      );
+      const item = {
+        id,
+        domain,
+        name: clean(b.name, 80),
+        bot: clean(b.bot, 40),
+        instructions: clean(b.instructions, 4000),
+        greeting: clean(b.greeting, 400),
+        active: !!b.active,
+        navy: clean(b.navy),
+        accent: clean(b.accent),
+        avatar: clean(b.avatar, 500),
+        sheet: b.sheet === null ? "" : clean(b.sheet, 500) || old?.sheet || "",
+      };
+      check(
+        item.name &&
+          item.bot &&
+          item.greeting &&
+          [item.navy, item.accent].every((c) => /^#[a-f0-9]{6}$/i.test(c)),
+        "Check the name, greeting and colors.",
+      );
+      check(
+        !item.avatar || /^https:\/\/[^ \n]+$/.test(item.avatar),
+        "Use an HTTPS avatar URL.",
+      );
+      check(
+        !item.sheet ||
+          /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(
+            item.sheet,
+          ),
+        "Invalid Apps Script URL",
+      );
+      await save(
+        "platform/sites.json",
+        old ? all.map((s) => (s.id === id ? item : s)) : [...all, item],
+      );
+      return res.json({ site: view(item) });
+    }
+    const client = await site(id);
+    if (a === "events")
+      return res.json(await events(id, clean(b.cursor, 1000) || undefined));
+    const docs = await sources(id);
+    if (a === "remove") {
+      check(
+        docs.some((d) => d.id === b.source),
+        "Unknown source",
+      );
+      await save(
+        "sites/" + id + "/sources.json",
+        docs.filter((d) => d.id !== b.source),
+      );
+      await del("sites/" + id + "/data/" + b.source + ".json");
+      return res.json({ ok: true });
+    }
+    return res.json({ site: view(client), sources: docs });
+  } catch (e) {
+    fail(e, res);
+  }
+}

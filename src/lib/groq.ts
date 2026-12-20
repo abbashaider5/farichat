@@ -1,6 +1,6 @@
 import type { ChatMessage } from "./chat";
 
-const REQUESTED = "llama-3.3-70b-versatile";
+import { provider } from "./provider";
 const AVAILABLE = "openai/gpt-oss-120b";
 
 export async function complete(
@@ -8,13 +8,20 @@ export async function complete(
   messages: ChatMessage[],
   json = false,
 ) {
-  const key = process.env.GROQ_API_KEY;
+  const { key, model: preferred, temperature } = await provider();
   if (!key) throw new Error("GROQ_API_KEY is missing.");
-  const preferred = process.env.GROQ_MODEL || REQUESTED;
-  const first = await call(key, preferred, system, messages, json);
+
+  const first = await call(key, preferred, system, messages, json, temperature);
   if (first.ok) return first.text;
   if (preferred !== AVAILABLE && first.status === 404) {
-    const second = await call(key, AVAILABLE, system, messages, json);
+    const second = await call(
+      key,
+      AVAILABLE,
+      system,
+      messages,
+      json,
+      temperature,
+    );
     if (second.ok) return second.text;
     throw new Error(second.error);
   }
@@ -27,6 +34,7 @@ async function call(
   system: string,
   messages: ChatMessage[],
   json: boolean,
+  temperature: number,
 ) {
   const response = await fetch(
     "https://api.groq.com/openai/v1/chat/completions",
@@ -38,7 +46,7 @@ async function call(
       },
       body: JSON.stringify({
         model,
-        temperature: 0.2,
+        temperature: json ? 0.2 : temperature,
         max_tokens: json ? 2200 : 900,
         response_format: json ? { type: "json_object" } : undefined,
         messages: [{ role: "system", content: system }, ...messages],

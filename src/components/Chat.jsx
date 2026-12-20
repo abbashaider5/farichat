@@ -191,6 +191,7 @@ export default function Chat({ site: s, preview, token }) {
         )}
       </div>
       <div className="mf-chat-log" role="log">
+        {s.logo && <img className="mf-client-logo" alt={s.name} src={s.logo} />}
         {messages.map((m, i) => (
           <div
             key={i}
@@ -298,6 +299,9 @@ export default function Chat({ site: s, preview, token }) {
           <Send size={18} />
         </button>
       </form>
+      <div className="mf-credit">
+        Powered by <strong>farichat.com</strong>
+      </div>
     </section>
   );
 }

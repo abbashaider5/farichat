@@ -584,3 +584,22 @@
     animation: none;
   }
 }
+.mf-credit {
+  background: white;
+  color: #64748b;
+  text-align: center;
+  font-size: 11px;
+  padding: 0 0 7px;
+  flex: none;
+}
+.mf-credit strong {
+  color: var(--navy);
+  font-weight: 600;
+}
+.mf-client-logo {
+  width: 112px;
+  height: 42px;
+  object-fit: contain;
+  align-self: center;
+  flex: none;
+}

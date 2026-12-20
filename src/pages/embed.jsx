@@ -21,7 +21,17 @@ export async function getServerSideProps({ req, res, query }) {
   const { id, name, bot, domain, navy, accent, greeting, avatar } = s;
   return {
     props: {
-      client: { id, name, bot, domain, navy, accent, greeting, avatar },
+      client: {
+        logo: s.logo || "",
+        id,
+        name,
+        bot,
+        domain,
+        navy,
+        accent,
+        greeting,
+        avatar,
+      },
       preview,
     },
   };

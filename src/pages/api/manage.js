@@ -1,3 +1,4 @@
+import { configure } from "../../lib/provider";
 import {
   guard,
   check,
@@ -43,6 +44,8 @@ export default async function handler(req, res) {
       res.setHeader("Set-Cookie", "fari_admin=; HttpOnly; Path=/; Max-Age=0");
       return res.json({ ok: true });
     }
+    if (["provider", "saveProvider", "resetProvider"].includes(a))
+      return res.json(await configure(b));
     const all = await sites();
     if (a === "list") return res.json({ sites: all.map(view) });
     const id = clean(b.id);
@@ -73,6 +76,7 @@ export default async function handler(req, res) {
         active: !!b.active,
         navy: clean(b.navy),
         accent: clean(b.accent),
+        logo: b.logo ?? old?.logo ?? "",
         avatar: clean(b.avatar, 500),
         sheet: b.sheet === null ? "" : clean(b.sheet, 500) || old?.sheet || "",
       };
@@ -82,6 +86,13 @@ export default async function handler(req, res) {
           item.greeting &&
           [item.navy, item.accent].every((c) => /^#[a-f0-9]{6}$/i.test(c)),
         "Check the name, greeting and colors.",
+      );
+      check(
+        typeof item.logo === "string" &&
+          item.logo.length <= 48000 &&
+          (!item.logo ||
+            /^data:image\/webp;base64,UklGR[A-Za-z0-9+/]+=*$/.test(item.logo)),
+        "Upload a smaller client logo.",
       );
       check(
         !item.avatar || /^https:\/\/[^ \n]+$/.test(item.avatar),

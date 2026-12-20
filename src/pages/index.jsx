@@ -42,6 +42,7 @@ const defaults = {
   instructions: "",
   greeting: "Hi! How can I help you today?",
   avatar: "",
+  logo: "",
   active: true,
   navy: "#0a2239",
   accent: "#ffc107",
@@ -89,6 +90,7 @@ export default function Home() {
     [name, title] = useState(""),
     [text, write] = useState(""),
     [url, link] = useState("");
+  const [provider, setProvider] = useState(null);
   const s = sites?.find((v) => v.id === id);
   async function load(selected) {
     const { sites } = await api("list");
@@ -252,6 +254,52 @@ export default function Home() {
         {field("navy", "Header color", "color")}
         {field("accent", "Accent color", "color")}
       </div>
+      <label>
+        Client logo · PNG, JPEG or WebP up to 5 MB
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files[0];
+            e.target.value = "";
+            if (!f) return;
+            run(async () => {
+              if (
+                f.size > 5242880 ||
+                !["image/png", "image/jpeg", "image/webp"].includes(f.type)
+              )
+                throw Error("Choose a PNG, JPEG or WebP under 5 MB.");
+              const img = await createImageBitmap(f).catch(() => null);
+              if (!img) throw Error("Cannot read this image.");
+              const c = document.createElement("canvas"),
+                scale = Math.min(1, 256 / img.width, 128 / img.height);
+              c.width = Math.max(1, Math.round(img.width * scale));
+              c.height = Math.max(1, Math.round(img.height * scale));
+              c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+              img.close();
+              const logo = c.toDataURL("image/webp", 0.88);
+              if (logo.length > 48000 || !logo.startsWith("data:image/webp"))
+                throw Error(
+                  "Choose a smaller logo or use a WebP-compatible browser.",
+                );
+              setEdit((prev) => ({ ...prev, logo }));
+            });
+          }}
+        />
+      </label>
+      {edit.logo && (
+        <div className="row">
+          <img
+            src={edit.logo}
+            alt="Client logo preview"
+            style={{ width: 116, height: 52, objectFit: "contain" }}
+          />
+          <button type="button" onClick={() => setEdit({ ...edit, logo: "" })}>
+            Remove logo
+          </button>
+        </div>
+      )}
       {field("greeting", "Welcome message", "text", true)}
       <label>
         Assistant instructions
@@ -373,6 +421,18 @@ export default function Home() {
           </div>
         ))}
         <button
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              setProvider(await api("provider"));
+              open("provider");
+            })
+          }
+        >
+          <Settings2 />
+          Settings
+        </button>
+        <button
           className="exit"
           onClick={() =>
             run(async () => {
@@ -390,7 +450,23 @@ export default function Home() {
           <button className="mobile" onClick={() => toggle(!menu)}>
             <PanelLeft />
           </button>
-          <span>Websites</span> / <strong>{s?.name}</strong>
+          <span>Websites</span> /{" "}
+          <strong>
+            {s?.logo && (
+              <img
+                src={s.logo}
+                alt=""
+                style={{
+                  width: 52,
+                  height: 28,
+                  objectFit: "contain",
+                  verticalAlign: "middle",
+                  marginRight: 8,
+                }}
+              />
+            )}
+            {s?.name}
+          </strong>
           {s && (
             <>
               <em className={s.active ? "" : "off"}>
@@ -608,11 +684,13 @@ export default function Home() {
           <div className={"modal " + modal}>
             <div className="row">
               <h2>
-                {modal === "train"
-                  ? "Add training source"
-                  : modal === "preview"
-                    ? "Test assistant"
-                    : "Add website"}
+                {modal === "provider"
+                  ? "Settings"
+                  : modal === "train"
+                    ? "Add training source"
+                    : modal === "preview"
+                      ? "Test assistant"
+                      : "Add website"}
               </h2>
               <button onClick={close} disabled={busy}>
                 <X />
@@ -620,6 +698,78 @@ export default function Home() {
             </div>
             {banner}
             {modal === "new" && settings(true)}
+            {modal === "provider" && provider && (
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  run(async () => {
+                    await api("saveProvider", {
+                      key: data.get("key"),
+                      model: data.get("model"),
+                      temperature: Number(data.get("temperature")),
+                    });
+                    close();
+                    tell("Groq settings verified and saved for all websites.");
+                  });
+                }}
+              >
+                <div>
+                  <strong>Groq · All websites</strong>
+                  <p>
+                    Key source: {provider.source}. Changes apply to new replies
+                    across all clients.
+                  </p>
+                </div>
+                <label>
+                  New API key
+                  <input
+                    name="key"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Leave blank to keep the current key"
+                  />
+                </label>
+                <label>
+                  Chat model ID
+                  <input name="model" required defaultValue={provider.model} />
+                </label>
+                <label>
+                  Temperature · 0 focused, 1 creative
+                  <input
+                    name="temperature"
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    required
+                    defaultValue={provider.temperature}
+                  />
+                </label>
+                <button className="primary" disabled={busy}>
+                  Verify and save <ArrowRight />
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Remove the saved Groq override and use environment defaults for all websites?",
+                      )
+                    )
+                      run(async () => {
+                        await api("resetProvider");
+                        close();
+                        tell("Groq defaults restored.");
+                      });
+                  }}
+                >
+                  Restore environment defaults
+                </button>
+              </form>
+            )}
             {modal === "preview" && (
               <iframe
                 title="Assistant preview"

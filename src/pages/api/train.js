@@ -16,7 +16,7 @@ export const config = {
 };
 export default async function train(req, res) {
   try {
-    guard(req, res);
+    await guard(req, res);
     const { id } = await site(clean(req.body.id));
     const text = clean(req.body.text, 60001),
       name = clean(req.body.name, 120);

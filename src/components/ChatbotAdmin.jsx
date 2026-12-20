@@ -13,27 +13,38 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
   const [edit, setEdit] = useState(settings);
   if (!edit) return <p className="empty">Loading chatbot settings…</p>;
   const set = (patch) => setEdit({ ...edit, ...patch });
-  if (tab === "Google Sheet")
+  if (tab === "Google Sheet") {
+    const sheetId = (edit.sheet.sheetId || "")
+      .replace(/^https:\/\/docs\.google\.com\/spreadsheets\/d\//, "")
+      .replace(/\/.*$/, "");
+    const script = `function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  var book = SpreadsheetApp.openById(${JSON.stringify(sheetId)} || data.sheetId || SpreadsheetApp.getActive().getId());
+  var tab = book.getSheetByName(${JSON.stringify(edit.sheet.tab || "Leads")}) || book.insertSheet(${JSON.stringify(edit.sheet.tab || "Leads")});
+  if (tab.getLastRow() === 0) tab.appendRow(["Name","Phone","Email","Requirement","Date/Time","Summary","Lead Source","Session ID"]);
+  tab.appendRow([data.name||"", data.phone||"", data.email||"", data.requirement||"", data.datetime||"", data.summary||"", data.source||"", data.session||""]);
+  return ContentService.createTextOutput(JSON.stringify({success:true})).setMimeType(ContentService.MimeType.JSON);
+}`;
     return (
       <div className="stack">
         <article className="padding stack">
-          <h2>Google Sheet Integration</h2>
+          <div className="row">
+            <h2>Connect Google Sheet</h2>
+            <em className={edit.sheet.url ? "" : "wait"}>
+              {edit.sheet.url ? "Connected" : "Not connected"}
+            </em>
+          </div>
           <p>
-            Connect a free Google Apps Script web app so leads can land in your
-            sheet. No paid Google service is required.
+            Three simple steps. No paid plugin is required. Leads go straight
+            into your sheet after you deploy the free Apps Script.
           </p>
+          <ol className="guide">
+            <li>Paste your Google Sheet URL and tab name, then save.</li>
+            <li>Copy the ready script, open Apps Script in that sheet, paste it, and deploy as a web app.</li>
+            <li>Paste the web app URL below and click Test Connection.</li>
+          </ol>
           <label>
-            Apps Script web app URL
-            <input
-              value={edit.sheet.url}
-              placeholder="https://script.google.com/macros/s/.../exec"
-              onChange={(e) =>
-                set({ sheet: { ...edit.sheet, url: e.target.value } })
-              }
-            />
-          </label>
-          <label>
-            Google Sheet ID or URL
+            Google Sheet URL
             <input
               value={edit.sheet.sheetId}
               placeholder="https://docs.google.com/spreadsheets/d/..."
@@ -43,7 +54,7 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
             />
           </label>
           <label>
-            Sheet tab name
+            Tab name
             <input
               value={edit.sheet.tab}
               onChange={(e) =>
@@ -51,71 +62,65 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
               }
             />
           </label>
-          <div className="pair">
-            {Object.entries(edit.sheet.mapping).map(([key, col]) => (
-              <label key={key}>
-                {key} column
-                <input
-                  maxLength={1}
-                  value={col}
-                  onChange={(e) =>
-                    set({
-                      sheet: {
-                        ...edit.sheet,
-                        mapping: {
-                          ...edit.sheet.mapping,
-                          [key]: e.target.value.toUpperCase(),
-                        },
-                      },
-                    })
-                  }
-                />
-              </label>
-            ))}
-          </div>
           <button
             className="primary"
             disabled={busy}
             onClick={() => onSave(edit)}
           >
-            Save sheet settings <ArrowRight />
-          </button>
-          <button disabled={busy} onClick={onTest}>
-            Test Connection
+            Save sheet <ArrowRight />
           </button>
         </article>
         <article className="padding stack">
-          <h2>Setup guide</h2>
-          <ol className="guide">
-            <li>Open your Google Sheet and copy the Sheet ID from the URL.</li>
-            <li>
-              In the sheet, go to Extensions → Apps Script and paste the sample
-              script from this page.
-            </li>
-            <li>
-              Deploy → New deployment → Web app. Execute as yourself and allow
-              access to anyone.
-            </li>
-            <li>Copy the web app URL, paste it above, then click Test Connection.</li>
-            <li>
-              A success message means a test row was written to the tab you
-              chose.
-            </li>
-          </ol>
-          <pre>{`function doPost(e) {
-  var data = JSON.parse(e.postData.contents);
-  var sheet = SpreadsheetApp.openById(data.sheetId || SpreadsheetApp.getActive().getId());
-  var tab = sheet.getSheetByName(data.tab || "Leads") || sheet.insertSheet(data.tab || "Leads");
-  var map = data.mapping || {name:"A",phone:"B",email:"C",requirement:"D",datetime:"E",summary:"F",source:"G",session:"H"};
-  var row = tab.getLastRow() + 1;
-  Object.keys(map).forEach(function(key) {
-    tab.getRange(map[key] + row).setValue(data[key] || "");
-  });
-  return ContentService.createTextOutput(JSON.stringify({success:true})).setMimeType(ContentService.MimeType.JSON);
-}`}</pre>
+          <h2>Ready Apps Script</h2>
+          <p>
+            In the sheet, open Extensions → Apps Script, replace the default
+            code with this script, then Deploy → New deployment → Web app.
+            Execute as yourself and allow access to anyone.
+          </p>
+          <pre>{script}</pre>
+          <button
+            type="button"
+            onClick={() => navigator.clipboard.writeText(script)}
+          >
+            Copy script
+          </button>
+          {sheetId && (
+            <a
+              className="link-btn"
+              href={"https://docs.google.com/spreadsheets/d/" + sheetId}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open Google Sheet
+            </a>
+          )}
+        </article>
+        <article className="padding stack">
+          <h2>Finish connection</h2>
+          <label>
+            Web app URL
+            <input
+              value={edit.sheet.url}
+              placeholder="https://script.google.com/macros/s/.../exec"
+              onChange={(e) =>
+                set({ sheet: { ...edit.sheet, url: e.target.value } })
+              }
+            />
+          </label>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => onSave(edit)}
+          >
+            Save connection <ArrowRight />
+          </button>
+          <button disabled={busy} onClick={() => onTest(edit)}>
+            Test Connection
+          </button>
         </article>
       </div>
     );
+  }
   if (tab === "Lead Form")
     return (
       <article className="padding stack">
@@ -416,36 +421,6 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
         <Plus />
         Add tag
       </button>
-      <label className="inline">
-        <input
-          type="checkbox"
-          checked={edit.poweredBy.enabled}
-          onChange={(e) =>
-            set({ poweredBy: { ...edit.poweredBy, enabled: e.target.checked } })
-          }
-        />
-        Show Powered by line
-      </label>
-      <div className="pair">
-        <label>
-          Powered by text
-          <input
-            value={edit.poweredBy.text}
-            onChange={(e) =>
-              set({ poweredBy: { ...edit.poweredBy, text: e.target.value } })
-            }
-          />
-        </label>
-        <label>
-          Powered by link
-          <input
-            value={edit.poweredBy.url}
-            onChange={(e) =>
-              set({ poweredBy: { ...edit.poweredBy, url: e.target.value } })
-            }
-          />
-        </label>
-      </div>
       <button className="primary" disabled={busy} onClick={() => onSave(edit)}>
         Save chatbot settings <ArrowRight />
       </button>

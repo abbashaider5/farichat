@@ -3,6 +3,8 @@ import { installStatus } from "../../lib/install";
 import { loadSettings, saveSettings } from "../../lib/settings";
 import { deliverLead, sheetUrl } from "../../lib/sheets";
 import { forgetKnowledge } from "../../lib/knowledge";
+import { checkPassword, changePassword } from "../../lib/auth";
+import { loadBranding, saveBranding } from "../../lib/branding";
 import {
   guard,
   check,
@@ -14,7 +16,7 @@ import {
   view,
   events,
   del,
-  issue,
+  issueAdmin,
   equal,
   limit,
   valid,
@@ -29,27 +31,40 @@ export default async function handler(req, res) {
       check(
         req.method === "POST" &&
           req.headers["content-type"]?.startsWith("application/json") &&
-          process.env.ADMIN_PASSWORD &&
-          equal(clean(b.password), process.env.ADMIN_PASSWORD),
+          (await checkPassword(clean(b.password))),
         "Invalid password",
         401,
       );
       res.setHeader(
         "Set-Cookie",
         "fari_admin=" +
-          issue("admin:" + process.env.ADMIN_PASSWORD, 12) +
+          (await issueAdmin()) +
           "; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200" +
           (process.env.VERCEL ? "; Secure" : ""),
       );
       return res.json({ ok: true });
     }
-    guard(req, res);
+    await guard(req, res);
     if (a === "logout") {
       res.setHeader("Set-Cookie", "fari_admin=; HttpOnly; Path=/; Max-Age=0");
       return res.json({ ok: true });
     }
     if (["provider", "saveProvider", "resetProvider"].includes(a))
       return res.json(await configure(b));
+    if (a === "branding") return res.json(await loadBranding());
+    if (a === "saveBranding") return res.json(await saveBranding(b));
+    if (a === "changePassword") {
+      limit(req, "password", 6);
+      await changePassword(b.current, b.next, b.confirm);
+      res.setHeader(
+        "Set-Cookie",
+        "fari_admin=" +
+          (await issueAdmin()) +
+          "; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200" +
+          (process.env.VERCEL ? "; Secure" : ""),
+      );
+      return res.json({ ok: true });
+    }
     const all = await sites();
     if (a === "list") return res.json({ sites: all.map(view) });
     if (a === "installs")

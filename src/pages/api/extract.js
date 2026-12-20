@@ -54,7 +54,7 @@ async function fetchPage(client, url, remaining = 3) {
 }
 export default async function extract(req, res) {
   try {
-    guard(req, res);
+    await guard(req, res);
     const b = req.body,
       s = await site(clean(b.id));
     let text = "";

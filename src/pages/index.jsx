@@ -31,9 +31,12 @@ import {
   Bot,
   ClipboardList,
   Sheet,
+  LayoutDashboard,
+  Lock,
 } from "lucide-react";
 import ChatbotAdmin from "../components/ChatbotAdmin";
 const pages = [
+  ["Dashboard", LayoutDashboard],
   ["Knowledge", BookOpen],
   ["Conversations", MessagesSquare],
   ["Leads", Users],
@@ -81,11 +84,15 @@ async function api(action, data = {}, path = "manage") {
   if (!r.ok) throw Error(result.error);
   return result;
 }
-export default function Home() {
+export async function getServerSideProps({ req }) {
+  const { admin } = await import("../lib/server");
+  return { props: { signedIn: !!(await admin(req)) } };
+}
+export default function Home({ signedIn }) {
   const [sites, setSites] = useState(null),
-    [auth, setAuth] = useState("loading"),
+    [auth, setAuth] = useState(signedIn ? "boot" : "login"),
     [id, choose] = useState(""),
-    [tab, setTab] = useState("Knowledge"),
+    [tab, setTab] = useState("Dashboard"),
     [modal, setModal] = useState(""),
     [menu, toggle] = useState(false);
   const [busy, start] = useState(false),
@@ -104,7 +111,8 @@ export default function Home() {
     [area, setArea] = useState("site"),
     [install, setInstall] = useState(null),
     [installs, setInstalls] = useState([]),
-    [chatbot, setChatbot] = useState(null);
+    [chatbot, setChatbot] = useState(null),
+    [branding, setBranding] = useState(null);
   const s = sites?.find((v) => v.id === id);
   async function load(selected) {
     const { sites } = await api("list");
@@ -150,7 +158,7 @@ export default function Home() {
         if (current) setDocs(r.sources);
       })
       .catch((e) => current && err(e.message));
-    if (["Conversations", "Leads", "Insights"].includes(tab))
+    if (["Dashboard", "Conversations", "Leads", "Insights"].includes(tab))
       api("events", { id })
         .then((r) => {
           if (current) {
@@ -159,7 +167,7 @@ export default function Home() {
           }
         })
         .catch((e) => current && err(e.message));
-    if (tab === "Install")
+    if (tab === "Install" || tab === "Dashboard")
       api("install", { id })
         .then((r) => current && setInstall(r))
         .catch((e) => current && err(e.message));
@@ -176,6 +184,16 @@ export default function Home() {
       {error}
     </div>
   ) : null;
+  if (auth === "boot")
+    return (
+      <main className="login">
+        <form>
+          <Logo />
+          <h1>Opening workspace</h1>
+          <p>Loading your dashboard…</p>
+        </form>
+      </main>
+    );
   if (auth !== "ok")
     return (
       <main className="login">
@@ -457,7 +475,7 @@ export default function Home() {
             onChange={(e) => {
               choose(e.target.value);
               setArea("site");
-              setTab("Knowledge");
+              setTab("Dashboard");
               toggle(false);
             }}
           >
@@ -472,41 +490,44 @@ export default function Home() {
           <Plus />
           Add website
         </button>
-        <h5>Client website</h5>
-        {pages.map(([label, Icon], i) => (
-          <div key={label}>
-            {i === 4 && <h5>Website setup</h5>}
-            <button
-              disabled={!s || busy}
-              className={area === "site" && label === tab ? "selected" : ""}
-              onClick={() => {
-                setArea("site");
-                setTab(label);
+        <div className="nav">
+          <h5>Client website</h5>
+          {pages.map(([label, Icon], i) => (
+            <div key={label}>
+              {i === 5 && <h5>Website setup</h5>}
+              <button
+                disabled={!s || busy}
+                className={area === "site" && label === tab ? "selected" : ""}
+                onClick={() => {
+                  setArea("site");
+                  setTab(label);
+                  toggle(false);
+                }}
+              >
+                <Icon />
+                {label}
+              </button>
+            </div>
+          ))}
+          <h5>FariChat admin</h5>
+          <button
+            disabled={busy}
+            className={area === "admin" ? "selected" : ""}
+            onClick={() =>
+              run(async () => {
+                setProvider(await api("provider"));
+                setInstalls((await api("installs")).rows);
+                setBranding(await api("branding"));
+                setArea("admin");
+                setModal("");
                 toggle(false);
-              }}
-            >
-              <Icon />
-              {label}
-            </button>
-          </div>
-        ))}
-        <h5>FariChat admin</h5>
-        <button
-          disabled={busy}
-          className={area === "admin" ? "selected" : ""}
-          onClick={() =>
-            run(async () => {
-              setProvider(await api("provider"));
-              setInstalls((await api("installs")).rows);
-              setArea("admin");
-              setModal("");
-              toggle(false);
-            })
-          }
-        >
-          <KeyRound />
-          Admin settings
-        </button>
+              })
+            }
+          >
+            <KeyRound />
+            Admin settings
+          </button>
+        </div>
         <button
           className="exit"
           onClick={() =>
@@ -525,7 +546,9 @@ export default function Home() {
           <button className="mobile" onClick={() => toggle(!menu)}>
             <PanelLeft />
           </button>
-          <span>{area === "admin" ? "FariChat" : "Websites"}</span> /{" "}
+          <span className="crumb">
+            {area === "admin" ? "FariChat" : "Websites"} /{" "}
+          </span>
           <strong>
             {area === "admin" ? (
               "Admin settings"
@@ -569,8 +592,8 @@ export default function Home() {
                 <div>
                   <h1>Admin settings</h1>
                   <p>
-                    FariChat-wide Groq settings and website connection status.
-                    These controls apply to every client.
+                    FariChat-wide Groq, password, Powered by and website
+                    connection status. These controls apply to every client.
                   </p>
                 </div>
               </div>
@@ -657,6 +680,119 @@ export default function Home() {
                   <p className="empty">Loading Groq settings…</p>
                 )}
               </article>
+              <article className="padding">
+                {branding ? (
+                  <form
+                    key={branding.text + branding.url + branding.enabled}
+                    className="stack"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const form = new FormData(e.currentTarget);
+                      run(async () => {
+                        setBranding(
+                          await api("saveBranding", {
+                            enabled: form.get("enabled") === "on",
+                            text: form.get("text"),
+                            url: form.get("url"),
+                          }),
+                        );
+                        tell("Powered by settings saved for every chatbot.");
+                      });
+                    }}
+                  >
+                    <div>
+                      <strong>Powered by</strong>
+                      <p>
+                        This footer appears on every client chatbot. It is a
+                        FariChat admin setting, not a per-website option.
+                      </p>
+                    </div>
+                    <label className="inline">
+                      <input
+                        name="enabled"
+                        type="checkbox"
+                        defaultChecked={branding.enabled}
+                      />
+                      Show Powered by line
+                    </label>
+                    <div className="pair">
+                      <label>
+                        Powered by text
+                        <input name="text" defaultValue={branding.text} />
+                      </label>
+                      <label>
+                        Powered by link
+                        <input name="url" defaultValue={branding.url} />
+                      </label>
+                    </div>
+                    <button className="primary" disabled={busy}>
+                      Save Powered by <ArrowRight />
+                    </button>
+                  </form>
+                ) : (
+                  <p className="empty">Loading Powered by settings…</p>
+                )}
+              </article>
+              <article className="padding">
+                <form
+                  className="stack"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const data = new FormData(form);
+                    run(async () => {
+                      await api("changePassword", {
+                        current: data.get("current"),
+                        next: data.get("next"),
+                        confirm: data.get("confirm"),
+                      });
+                      form.reset();
+                      tell("Admin password updated.");
+                    });
+                  }}
+                >
+                  <div>
+                    <strong>Change admin password</strong>
+                    <p>
+                      Use at least 8 characters. You will stay signed in on this
+                      browser after the change.
+                    </p>
+                  </div>
+                  <label>
+                    Current password
+                    <input
+                      name="current"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                    />
+                  </label>
+                  <label>
+                    New password
+                    <input
+                      name="next"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Confirm new password
+                    <input
+                      name="confirm"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                    />
+                  </label>
+                  <button className="primary" disabled={busy}>
+                    <Lock />
+                    Update password
+                  </button>
+                </form>
+              </article>
               <article>
                 <div className="row">
                   <h2>Website connections</h2>
@@ -718,10 +854,22 @@ export default function Home() {
             <>
               <div className="row">
                 <div>
-                  <h1>{tab === "Knowledge" ? "Knowledge base" : tab}</h1>
+                  <h1>
+                    {tab === "Knowledge"
+                      ? "Knowledge base"
+                      : tab === "Dashboard"
+                        ? s.name
+                        : tab}
+                  </h1>
                   <p>
                     {
                       {
+                        Dashboard:
+                          "Overview for " +
+                          s.bot +
+                          " on " +
+                          s.domain +
+                          ". Train, test, install and review leads from here.",
                         Knowledge:
                           "Manage the information " +
                           s.bot +
@@ -734,11 +882,11 @@ export default function Home() {
                         Appearance:
                           "Customize your assistant and control access.",
                         Chatbot:
-                          "Edit Fari's name, greeting, tone, prompt, tags and footer.",
+                          "Edit the chatbot name, greeting, tone, prompt and tags.",
                         "Lead Form":
                           "Build the quote form visitors fill in during chat.",
                         "Google Sheet":
-                          "Connect a Google Sheet and map lead columns.",
+                          "Connect a Google Sheet in three simple steps.",
                         Install:
                           "See whether the chatbot is connected and add it to your website.",
                         Insights:
@@ -754,6 +902,89 @@ export default function Home() {
                   </button>
                 )}
               </div>
+              {tab === "Dashboard" && (
+                <>
+                  {stats([
+                    ["Sources", docs.length, Layers],
+                    [
+                      "Conversations",
+                      events.filter((e) => e.type === "chat").length,
+                      MessagesSquare,
+                    ],
+                    [
+                      "Leads",
+                      events.filter((e) => e.type === "lead").length,
+                      Users,
+                    ],
+                  ])}
+                  <div className="dash-grid">
+                    <article className="padding stack">
+                      <h2>Website status</h2>
+                      <p>
+                        {s.bot} is {s.active ? "enabled" : "disabled"} on{" "}
+                        {s.domain}.
+                      </p>
+                      <em
+                        className={
+                          install?.state === "connected"
+                            ? ""
+                            : install?.state === "missing" ||
+                                install?.state === "disabled"
+                              ? "off"
+                              : "wait"
+                        }
+                      >
+                        {install?.state === "connected"
+                          ? "Chatbot connected"
+                          : install?.state === "installed"
+                            ? "Snippet found"
+                            : install?.state === "missing"
+                              ? "Not connected"
+                              : "Checking connection"}
+                      </em>
+                      <button onClick={() => setTab("Install")}>
+                        Open install
+                      </button>
+                    </article>
+                    <article className="padding stack">
+                      <h2>Quick actions</h2>
+                      <button className="primary" onClick={() => open("train")}>
+                        <Plus />
+                        Add source
+                      </button>
+                      <button onClick={() => open("preview")}>
+                        <Play />
+                        Test assistant
+                      </button>
+                      <button onClick={() => setTab("Chatbot")}>
+                        <Bot />
+                        Chatbot settings
+                      </button>
+                      <button onClick={() => setTab("Google Sheet")}>
+                        <Sheet />
+                        Connect Google Sheet
+                      </button>
+                    </article>
+                  </div>
+                  <article>
+                    <div className="row">
+                      <h2>Recent activity</h2>
+                    </div>
+                    {events.slice(0, 6).map((e) => (
+                      <div className="event" key={e.id}>
+                        <small>
+                          {new Date(e.date).toLocaleString()} · {e.type}
+                        </small>
+                        <h3>{e.name || e.question}</h3>
+                        <p>{e.reply || e.phone + " · " + e.email}</p>
+                      </div>
+                    ))}
+                    {!events.length && (
+                      <p className="empty">No conversations or leads yet.</p>
+                    )}
+                  </article>
+                </>
+              )}
               {tab === "Knowledge" && (
                 <>
                   {stats([
@@ -858,8 +1089,10 @@ export default function Home() {
                       tell("Chatbot settings saved.");
                     })
                   }
-                  onTest={() =>
+                  onTest={(next) =>
                     run(async () => {
+                      const r = await api("saveChatbot", { id, settings: next });
+                      setChatbot(r.settings);
                       await api("testSheet", { id });
                       tell("Test row sent to Google Sheet.");
                     })

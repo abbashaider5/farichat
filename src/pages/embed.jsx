@@ -3,7 +3,8 @@ import Chat from "../components/Chat";
 export async function getServerSideProps({ req, res, query }) {
   const { site, admin, clean } = await import("../lib/server");
   const { loadSettings, publicSettings } = await import("../lib/settings");
-  const preview = admin(req) && query.preview === "1";
+  const { loadBranding } = await import("../lib/branding");
+  const preview = (await admin(req)) && query.preview === "1";
   let s;
   try {
     s = await site(clean(query.id));
@@ -21,7 +22,10 @@ export async function getServerSideProps({ req, res, query }) {
   res.setHeader("Cache-Control", "private, no-store");
   return {
     props: {
-      client: publicSettings(s, await loadSettings(s)),
+      client: {
+        ...publicSettings(s, await loadSettings(s)),
+        poweredBy: await loadBranding(),
+      },
       preview,
     },
   };

@@ -213,12 +213,19 @@ article,
   position: fixed;
   inset: 0 auto 0 0;
   background: #102239;
-  padding: 28px 18px;
+  padding: 22px 16px 14px;
   color: white;
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow: hidden;
   z-index: 4;
+}
+.app aside .nav {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 8px 0;
+  padding-right: 2px;
 }
 .app .brand {
   margin-left: 10px;
@@ -257,10 +264,11 @@ article,
   color: #bbc9db;
   width: 100%;
   justify-content: flex-start;
-  padding: 13px;
+  padding: 10px 12px;
   gap: 12px;
   margin: 2px 0;
   font-weight: 500;
+  border-radius: 8px;
 }
 .app aside button:hover {
   background: #ffffff0d;
@@ -270,7 +278,10 @@ article,
   background: #20dcb51a;
 }
 .app aside button.exit {
-  margin-top: auto;
+  margin-top: 4px;
+  border-top: 1px solid #ffffff1a;
+  border-radius: 0;
+  padding-top: 14px;
 }
 .app aside button.new {
   color: #60dbbc;
@@ -280,8 +291,19 @@ article,
   text-transform: uppercase;
   letter-spacing: 1.7px;
   color: #8396ad;
-  margin: 28px 13px 10px;
+  margin: 16px 12px 8px;
   font-size: 10px;
+}
+.dash-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.dash-grid .stack button {
+  justify-content: flex-start;
+}
+.dash-grid em {
+  align-self: flex-start;
 }
 .work {
   margin-left: 250px;
@@ -594,9 +616,14 @@ a.link-btn {
   .app .mobile {
     display: flex;
   }
-  .app header span,
-  .app header strong {
+  .app header .crumb {
     display: none;
+  }
+  .app header strong {
+    max-width: 42vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .inner {
     padding: 24px 14px;
@@ -637,7 +664,8 @@ a.link-btn {
   .tr.install-row em {
     display: inline-flex;
   }
-  .pair {
+  .pair,
+  .dash-grid {
     grid-template-columns: 1fr;
   }
   .tabs button {

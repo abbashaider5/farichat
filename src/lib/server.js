@@ -66,9 +66,31 @@ function verify(purpose, t = "") {
   const [stamp, sig] = t.split(".");
   return Number(stamp) > Date.now() && equal(mac(purpose + stamp), sig || "");
 }
-export const admin = (req) =>
-  verify("admin:" + process.env.ADMIN_PASSWORD, req.cookies.fari_admin);
-export function guard(req, res) {
+function cookie(req, name) {
+  if (req.cookies?.[name]) return req.cookies[name];
+  try {
+    const match = String(req.headers?.cookie || "").match(
+      new RegExp("(?:^|;\\s*)" + name + "=([^;]+)"),
+    );
+    return match ? decodeURIComponent(match[1]) : "";
+  } catch {
+    return "";
+  }
+}
+async function sessionEpoch() {
+  const stored = await read("platform/auth.json", {});
+  return String(stored?.epoch || 0);
+}
+export async function admin(req) {
+  return verify(
+    "admin:" + (await sessionEpoch()),
+    cookie(req, "fari_admin"),
+  );
+}
+export async function issueAdmin() {
+  return issue("admin:" + (await sessionEpoch()), 12);
+}
+export async function guard(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   check(
     req.method === "POST" &&
@@ -82,7 +104,7 @@ export function guard(req, res) {
       "Forbidden",
       403,
     );
-  check(admin(req), "Sign in required", 401);
+  check(await admin(req), "Sign in required", 401);
 }
 const windows = new Map();
 export function limit(req, tag, count) {
@@ -117,7 +139,7 @@ export async function widget(req, res) {
   );
   limit(req, id, 35);
   const s = await site(id);
-  check(s.active || admin(req), "Website disabled", 403);
+  check(s.active || (await admin(req)), "Website disabled", 403);
   return s;
 }
 export async function record(id, event) {

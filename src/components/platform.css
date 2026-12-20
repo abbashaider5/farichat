@@ -124,6 +124,18 @@ article,
   justify-content: center;
   gap: 8px;
 }
+.login-home {
+  display: block;
+  margin-top: 16px;
+  text-align: center;
+  color: #65758b;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.login-home:hover {
+  color: #106958;
+}
 .brand {
   font-size: 24px;
   letter-spacing: -1px;

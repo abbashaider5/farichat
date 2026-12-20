@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Head from "next/head";
 import Chat from "../components/Chat";
 export async function getServerSideProps({ req, res, query }) {
   const { site, admin, clean } = await import("../lib/server");
@@ -79,13 +80,21 @@ export default function Embed({ client, preview, parents }) {
       window.removeEventListener("message", message);
     };
   }, [client, preview, parents]);
-  return token ? (
-    <Chat
-      key={site.id}
-      site={site}
-      preview={preview}
-      token={token}
-      phone={phone}
-    />
-  ) : null;
+  return (
+    <>
+      <Head>
+        <title>{(site.bot || "Fari") + " · Chat"}</title>
+        <meta name="robots" content="noindex,nofollow" />
+      </Head>
+      {token ? (
+        <Chat
+          key={site.id}
+          site={site}
+          preview={preview}
+          token={token}
+          phone={phone}
+        />
+      ) : null}
+    </>
+  );
 }

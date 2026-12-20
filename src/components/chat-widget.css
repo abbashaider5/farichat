@@ -1,3 +1,12 @@
+html.fari-embed,
+body.fari-embed,
+html.fari-embed #__next {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
 .mf-chat-dock,
 .mf-chat-panel {
   --navy: #0a2239;
@@ -10,8 +19,9 @@
   --muted: #667085;
   position: fixed;
   z-index: 80;
-  bottom: max(20px, env(safe-area-inset-bottom));
-  right: 20px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   font:
     400 14px/1.5 "Inter Variable",
     Inter,
@@ -67,8 +77,11 @@
 .mf-chat-dock {
   display: grid;
   justify-items: end;
-  gap: 12px;
+  align-content: end;
+  gap: 10px;
+  padding: 8px;
   pointer-events: none;
+  background: transparent;
 }
 .mf-chat-dock > * {
   pointer-events: auto;
@@ -143,20 +156,19 @@
   background: var(--surface);
 }
 .mf-chat-panel {
-  width: 380px;
-  height: min(580px, calc(100dvh - 40px));
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
   overflow: hidden;
-  background: var(--surface);
-  box-shadow:
-    0 18px 50px #1018282e,
-    0 0 0 1px #10182812;
+  background: #fff;
+  border-radius: 0;
+  box-shadow: none;
 }
 .mf-chat-head {
   flex: none;
-  min-height: 68px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-height: 64px;
   padding: 12px 10px 12px 14px;
   display: flex;
   align-items: center;
@@ -450,26 +462,20 @@
     color: var(--navy);
   }
 }
+.mf-chat-panel.mf-phone {
+  height: 100dvh;
+}
+.mf-chat-panel.mf-phone .mf-chat-head {
+  padding-top: calc(12px + env(safe-area-inset-top));
+}
+.mf-chat-panel.mf-phone .mf-chat-compose input,
+.mf-chat-panel.mf-phone .mf-chat-form :is(input, textarea, select) {
+  font-size: 16px;
+}
 @media (max-width: 640px) {
-  body:has(.mf-chat-panel) {
-    overflow: hidden;
-  }
-  .mf-chat-panel {
-    inset: var(--fari-top, 0px) 0 auto;
-    width: 100%;
-    height: var(--fari-height, 100dvh);
-    border-radius: 0;
-  }
-  .mf-chat-dock {
-    right: 14px;
-    bottom: max(14px, env(safe-area-inset-bottom));
-  }
   .mf-chat-compose input,
   .mf-chat-form :is(input, textarea, select) {
     font-size: 16px;
-  }
-  .mf-chat-head {
-    padding-top: calc(12px + env(safe-area-inset-top));
   }
 }
 .mf-credit {

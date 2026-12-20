@@ -8,31 +8,45 @@
   frame.title = "Chat";
   frame.src = base + "/embed?id=" + encodeURIComponent(id);
   frame.style.cssText =
-    "border:0;position:fixed;bottom:0;right:0;background:transparent;z-index:2147483000;display:none;max-height:100dvh;max-width:100vw;color-scheme:light";
-  let last;
-  function size(state) {
-    last = state;
-    const open = state === "open",
-      phone = innerWidth <= 640;
-    frame.style.width = open
-      ? phone
-        ? "100vw"
-        : "436px"
-      : state === "hello"
-        ? "290px"
-        : state === "minimized"
-          ? "230px"
-          : "94px";
-    frame.style.height = open
-      ? phone
-        ? "100dvh"
-        : "668px"
-      : state === "hello"
-        ? "205px"
-        : "94px";
-    frame.style.display = "block";
+    "border:0;position:fixed;background:transparent;z-index:2147483000;display:none;max-width:100vw;color-scheme:light";
+  let last = "closed";
+  const phone = () => innerWidth <= 640;
+  function tell() {
+    frame.contentWindow?.postMessage(
+      { fariFrame: { phone: phone(), width: innerWidth, height: innerHeight } },
+      base,
+    );
   }
-  window.addEventListener("resize", () => last && size(last));
+  function size(state) {
+    last = state || last;
+    const open = last === "open" || last === "ended",
+      mobile = phone();
+    frame.style.right = mobile && open ? "0" : "16px";
+    frame.style.bottom = mobile && open ? "0" : "16px";
+    frame.style.borderRadius = mobile && open ? "0" : "16px";
+    frame.style.overflow = "hidden";
+    frame.style.boxShadow =
+      open && !mobile ? "0 12px 40px rgba(16,24,40,.18)" : "none";
+    frame.style.width = open
+      ? mobile
+        ? "100vw"
+        : "380px"
+      : last === "hello"
+        ? "300px"
+        : last === "minimized"
+          ? "220px"
+          : "76px";
+    frame.style.height = open
+      ? mobile
+        ? "100dvh"
+        : Math.min(560, innerHeight - 32) + "px"
+      : last === "hello"
+        ? "188px"
+        : "76px";
+    frame.style.display = "block";
+    tell();
+  }
+  window.addEventListener("resize", () => size(last));
   window.addEventListener("message", async (e) => {
     if (e.origin !== base || e.source !== frame.contentWindow) return;
     if (e.data === "fari-ready") {
@@ -46,6 +60,7 @@
         frame.contentWindow.postMessage({ fariToken: token }, base);
         if (settings)
           frame.contentWindow.postMessage({ fariSettings: settings }, base);
+        tell();
       } catch {}
     } else if (e.data?.fariLead) {
       try {

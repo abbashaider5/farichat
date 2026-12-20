@@ -12,9 +12,15 @@ export async function getServerSideProps({ req, res, query }) {
     return { notFound: true };
   }
   if (!s.active && !preview) return { notFound: true };
+  const host = String(req.headers.host || "");
+  const local =
+    process.env.NODE_ENV !== "production" &&
+    /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)
+      ? ["http://" + host]
+      : [];
   const parents = preview
     ? ["'self'"]
-    : ["https://" + s.domain, "https://www." + s.domain];
+    : ["https://" + s.domain, "https://www." + s.domain, ...local];
   res.setHeader(
     "Content-Security-Policy",
     "frame-ancestors " + parents.join(" "),
@@ -26,13 +32,25 @@ export async function getServerSideProps({ req, res, query }) {
         ...publicSettings(s, await loadSettings(s)),
         poweredBy: await loadBranding(),
       },
+      parents,
       preview,
     },
   };
 }
-export default function Embed({ client, preview }) {
+export default function Embed({ client, preview, parents }) {
+  const fromParent = (e) =>
+    e.source === parent && (parents || []).includes(e.origin);
   const [token, set] = useState("");
   const [site, setSite] = useState(client);
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    document.documentElement.classList.add("fari-embed");
+    document.body.classList.add("fari-embed");
+    return () => {
+      document.documentElement.classList.remove("fari-embed");
+      document.body.classList.remove("fari-embed");
+    };
+  }, []);
   useEffect(() => {
     function apply(b) {
       if (b.token) set(b.token);
@@ -46,22 +64,11 @@ export default function Embed({ client, preview }) {
     }
     if (parent === window) return;
     function message(e) {
-      if (
-        e.source === parent &&
-        ["https://" + client.domain, "https://www." + client.domain].includes(
-          e.origin,
-        ) &&
-        e.data?.fariToken
-      )
-        set(e.data.fariToken);
-      if (
-        e.source === parent &&
-        ["https://" + client.domain, "https://www." + client.domain].includes(
-          e.origin,
-        ) &&
-        e.data?.fariSettings
-      )
+      if (fromParent(e) && e.data?.fariToken) set(e.data.fariToken);
+      if (fromParent(e) && e.data?.fariSettings)
         setSite((prev) => ({ ...prev, ...e.data.fariSettings }));
+      if (fromParent(e) && e.data?.fariFrame)
+        setPhone(!!e.data.fariFrame.phone);
     }
     window.addEventListener("message", message);
     const ready = () => parent.postMessage("fari-ready", "*");
@@ -71,8 +78,14 @@ export default function Embed({ client, preview }) {
       clearInterval(timer);
       window.removeEventListener("message", message);
     };
-  }, [client, preview]);
+  }, [client, preview, parents]);
   return token ? (
-    <Chat key={site.id} site={site} preview={preview} token={token} />
+    <Chat
+      key={site.id}
+      site={site}
+      preview={preview}
+      token={token}
+      phone={phone}
+    />
   ) : null;
 }

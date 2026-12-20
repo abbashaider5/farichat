@@ -48,7 +48,9 @@ export function view(s) {
   return { ...rest, connected: !!sheet(s) };
 }
 export const allowed = (s, o) =>
-  ["https://" + s.domain, "https://www." + s.domain].includes(o);
+  ["https://" + s.domain, "https://www." + s.domain].includes(o) ||
+  (process.env.NODE_ENV !== "production" &&
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o || ""));
 export const clean = (v, n = 200) =>
   typeof v === "string" ? v.trim().slice(0, n) : "";
 function mac(s) {

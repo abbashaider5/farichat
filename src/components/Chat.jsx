@@ -31,7 +31,7 @@ function ink(hex) {
   const b = parseInt(value.slice(4, 6), 16);
   return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? "#142033" : "#ffffff";
 }
-export default function Chat({ site: s, preview, token }) {
+export default function Chat({ site: s, preview, token, phone }) {
   const key = (preview ? "preview:" : "chat:") + s.id;
   const [sid, setSid] = useState(() => read(key + "session", crypto.randomUUID()));
   const [view, setView] = useState(
@@ -57,13 +57,14 @@ export default function Chat({ site: s, preview, token }) {
     }
   });
   const end = useRef(null);
+  const log = useRef(null);
   const idle = useRef(null);
   const fields = s.form?.fields || [];
   useEffect(() => {
     store(key + "session", sid);
     store(key, messages);
     store(key + "ended", ended);
-    end.current?.scrollIntoView({ block: "nearest" });
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [messages, view, typing, quote, error, ended, sid]);
   useEffect(() => {
     if (!preview) parent.postMessage({ fariState: ended ? "ended" : view }, "*");
@@ -259,7 +260,7 @@ export default function Chat({ site: s, preview, token }) {
   }
   if (view !== "open")
     return (
-      <div className="mf-chat-dock" style={style}>
+      <div className={"mf-chat-dock" + (phone ? " mf-phone" : "")} style={style}>
         {view === "hello" && (
           <div className="mf-chat-hello">
             <button onClick={() => setView("open")}>
@@ -287,7 +288,10 @@ export default function Chat({ site: s, preview, token }) {
       </div>
     );
   return (
-    <section className="mf-chat-panel" style={style}>
+    <section
+      className={"mf-chat-panel" + (phone ? " mf-phone" : "")}
+      style={style}
+    >
       <div className="mf-chat-head">
         {avatar(true)}
         <div className="mf-chat-id">
@@ -321,7 +325,7 @@ export default function Chat({ site: s, preview, token }) {
         </div>
       ) : (
         <>
-          <div className="mf-chat-log" role="log">
+          <div className="mf-chat-log" role="log" ref={log}>
             {s.logo && (
               <img className="mf-client-logo" alt={s.name} src={s.logo} />
             )}

@@ -291,7 +291,7 @@ export default function Home() {
   );
   const snippet =
     '<script src="' +
-    location.origin +
+    "https://farichat.techglobiz.com" +
     '/widget.js" data-bot-id="' +
     id +
     '" defer></script>';

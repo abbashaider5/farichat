@@ -21,8 +21,8 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
   var data = JSON.parse(e.postData.contents);
   var book = SpreadsheetApp.openById(${JSON.stringify(sheetId)} || data.sheetId || SpreadsheetApp.getActive().getId());
   var tab = book.getSheetByName(${JSON.stringify(edit.sheet.tab || "Leads")}) || book.insertSheet(${JSON.stringify(edit.sheet.tab || "Leads")});
-  if (tab.getLastRow() === 0) tab.appendRow(["Name","Phone","Email","Requirement","Date/Time","Summary","Lead Source","Session ID"]);
-  tab.appendRow([data.name||"", data.phone||"", data.email||"", data.requirement||"", data.datetime||"", data.summary||"", data.source||"", data.session||""]);
+  if (tab.getLastRow() === 0) tab.appendRow(["Name","Phone","Email","Requirement","Date/Time","Summary","Lead Source","Session ID","Form Type"]);
+  tab.appendRow([data.name||"", data.phone||"", data.email||"", data.requirement||"", data.datetime||"", data.summary||"", data.source||"", data.session||"", data.formType||data.source||""]);
   return ContentService.createTextOutput(JSON.stringify({success:true})).setMimeType(ContentService.MimeType.JSON);
 }`;
     return (
@@ -35,8 +35,9 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
             </em>
           </div>
           <p>
-            Three simple steps. No paid plugin is required. Leads go straight
-            into your sheet after you deploy the free Apps Script.
+            Three simple steps. No paid plugin is required. Lead Form and Quote
+            Form rows go into this same sheet. The Form Type column shows which
+            form the visitor filled.
           </p>
           <ol className="guide">
             <li>Paste your Google Sheet URL and tab name, then save.</li>
@@ -121,60 +122,118 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
       </div>
     );
   }
-  if (tab === "Lead Form")
+  const forms = edit.forms || {
+    active: "lead",
+    lead: edit.form,
+    quote: edit.form,
+  };
+  const setForms = (patch) => set({ forms: { ...forms, ...patch } });
+  const setForm = (kind, patch) =>
+    setForms({ [kind]: { ...forms[kind], ...patch } });
+  if (tab === "Form Settings")
     return (
       <article className="padding stack">
-        <h2>Lead Form Builder</h2>
+        <h2>Form Settings</h2>
+        <p>
+          Only one form is active in chat. Switch here and save. New chats pick
+          up the change immediately.
+        </p>
         <label>
-          Form title
+          Active form
+          <select
+            value={forms.active === "quote" ? "quote" : "lead"}
+            onChange={(e) => setForms({ active: e.target.value })}
+          >
+            <option value="lead">Lead Form — required before chat continues</option>
+            <option value="quote">Quote Form — shown when price or a quote is asked</option>
+          </select>
+        </label>
+        {forms.active === "quote" && (
+          <label>
+            Quote Form filling
+            <select
+              value={forms.quote?.required ? "required" : "optional"}
+              onChange={(e) =>
+                setForm("quote", { required: e.target.value === "required" })
+              }
+            >
+              <option value="optional">
+                Optional — visitors can skip the form and continue chatting
+              </option>
+              <option value="required">
+                Required — visitors must fill the form to continue
+              </option>
+            </select>
+          </label>
+        )}
+        <button className="primary" disabled={busy} onClick={() => onSave(edit)}>
+          Save form settings <ArrowRight />
+        </button>
+      </article>
+    );
+  if (tab === "Lead Form" || tab === "Quote Form") {
+    const kind = tab === "Quote Form" ? "quote" : "lead";
+    const form = forms[kind] || {};
+    const fields = form.fields || [];
+    return (
+      <article className="padding stack">
+        <h2>{tab} Builder</h2>
+        <p>
+          {kind === "lead"
+            ? "This form is the condition to start chat. Visitors cannot skip it."
+            : "This form appears when a visitor asks for a price or a quote. Fari never shares prices."}
+        </p>
+        <label>
+          Heading
           <input
-            value={edit.form.title}
-            onChange={(e) =>
-              set({ form: { ...edit.form, title: e.target.value } })
-            }
+            value={form.title || ""}
+            onChange={(e) => setForm(kind, { title: e.target.value })}
+          />
+        </label>
+        <label>
+          Sub-heading
+          <input
+            value={form.subtitle || ""}
+            onChange={(e) => setForm(kind, { subtitle: e.target.value })}
           />
         </label>
         <label>
           Submit button text
           <input
-            value={edit.form.submit}
-            onChange={(e) =>
-              set({ form: { ...edit.form, submit: e.target.value } })
-            }
+            value={form.submit || ""}
+            onChange={(e) => setForm(kind, { submit: e.target.value })}
           />
         </label>
-        <label>
-          When to show the form
-          <select
-            value={edit.form.trigger}
-            onChange={(e) =>
-              set({ form: { ...edit.form, trigger: e.target.value } })
-            }
-          >
-            <option value="start">As soon as chat starts</option>
-            <option value="after_first">After the first visitor message</option>
-            <option value="price">Only when price or a quote is asked</option>
-          </select>
-        </label>
-        <label>
-          Form filling
-          <select
-            value={edit.form.required ? "required" : "optional"}
-            onChange={(e) =>
-              set({
-                form: { ...edit.form, required: e.target.value === "required" },
-              })
-            }
-          >
-            <option value="optional">
-              Optional — visitors can close the form and continue chatting
-            </option>
-            <option value="required">
-              Required — visitors must fill the form to continue
-            </option>
-          </select>
-        </label>
-        {edit.form.fields.map((field, i) => (
+        {kind === "lead" ? (
+          <label>
+            When to show the Lead Form
+            <select
+              value={form.trigger === "start" ? "start" : "after_first"}
+              onChange={(e) => setForm("lead", { trigger: e.target.value })}
+            >
+              <option value="start">As soon as chat opens</option>
+              <option value="after_first">After the first visitor message</option>
+            </select>
+          </label>
+        ) : (
+          <label>
+            Quote Form Required
+            <select
+              value={form.required ? "required" : "optional"}
+              onChange={(e) =>
+                setForm("quote", { required: e.target.value === "required" })
+              }
+            >
+              <option value="optional">
+                Off — visitors can skip and continue chatting
+              </option>
+              <option value="required">
+                On — visitors must fill the form to continue
+              </option>
+            </select>
+          </label>
+        )}
+        {fields.map((field, i) => (
           <div className="builder" key={field.id + i}>
             <div className="pair">
               <label>
@@ -182,9 +241,9 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
                 <input
                   value={field.label}
                   onChange={(e) => {
-                    const fields = [...edit.form.fields];
-                    fields[i] = { ...field, label: e.target.value };
-                    set({ form: { ...edit.form, fields } });
+                    const next = [...fields];
+                    next[i] = { ...field, label: e.target.value };
+                    setForm(kind, { fields: next });
                   }}
                 />
               </label>
@@ -193,9 +252,9 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
                 <select
                   value={field.type}
                   onChange={(e) => {
-                    const fields = [...edit.form.fields];
-                    fields[i] = { ...field, type: e.target.value };
-                    set({ form: { ...edit.form, fields } });
+                    const next = [...fields];
+                    next[i] = { ...field, type: e.target.value };
+                    setForm(kind, { fields: next });
                   }}
                 >
                   <option value="text">Text</option>
@@ -211,9 +270,9 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
               <input
                 value={field.placeholder}
                 onChange={(e) => {
-                  const fields = [...edit.form.fields];
-                  fields[i] = { ...field, placeholder: e.target.value };
-                  set({ form: { ...edit.form, fields } });
+                  const next = [...fields];
+                  next[i] = { ...field, placeholder: e.target.value };
+                  setForm(kind, { fields: next });
                 }}
               />
             </label>
@@ -224,12 +283,12 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
                   rows="3"
                   value={(field.options || []).join("\n")}
                   onChange={(e) => {
-                    const fields = [...edit.form.fields];
-                    fields[i] = {
+                    const next = [...fields];
+                    next[i] = {
                       ...field,
                       options: e.target.value.split("\n"),
                     };
-                    set({ form: { ...edit.form, fields } });
+                    setForm(kind, { fields: next });
                   }}
                 />
               </label>
@@ -237,11 +296,11 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
             <label className="inline">
               <input
                 type="checkbox"
-                checked={field.required}
+                checked={!!field.required}
                 onChange={(e) => {
-                  const fields = [...edit.form.fields];
-                  fields[i] = { ...field, required: e.target.checked };
-                  set({ form: { ...edit.form, fields } });
+                  const next = [...fields];
+                  next[i] = { ...field, required: e.target.checked };
+                  setForm(kind, { fields: next });
                 }}
               />
               Required
@@ -249,33 +308,20 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
             <div className="row">
               <button
                 type="button"
-                onClick={() =>
-                  set({
-                    form: { ...edit.form, fields: move(edit.form.fields, i, -1) },
-                  })
-                }
+                onClick={() => setForm(kind, { fields: move(fields, i, -1) })}
               >
                 Move up
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  set({
-                    form: { ...edit.form, fields: move(edit.form.fields, i, 1) },
-                  })
-                }
+                onClick={() => setForm(kind, { fields: move(fields, i, 1) })}
               >
                 Move down
               </button>
               <button
                 type="button"
                 onClick={() =>
-                  set({
-                    form: {
-                      ...edit.form,
-                      fields: edit.form.fields.filter((_, n) => n !== i),
-                    },
-                  })
+                  setForm(kind, { fields: fields.filter((_, n) => n !== i) })
                 }
               >
                 <Trash2 />
@@ -287,21 +333,18 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
         <button
           type="button"
           onClick={() =>
-            set({
-              form: {
-                ...edit.form,
-                fields: [
-                  ...edit.form.fields,
-                  {
-                    id: "field" + Date.now(),
-                    label: "New field",
-                    type: "text",
-                    required: false,
-                    placeholder: "",
-                    options: [],
-                  },
-                ],
-              },
+            setForm(kind, {
+              fields: [
+                ...fields,
+                {
+                  id: "field" + Date.now(),
+                  label: "New field",
+                  type: "text",
+                  required: false,
+                  placeholder: "",
+                  options: [],
+                },
+              ],
             })
           }
         >
@@ -309,10 +352,11 @@ export default function ChatbotAdmin({ tab, settings, busy, onSave, onTest }) {
           Add field
         </button>
         <button className="primary" disabled={busy} onClick={() => onSave(edit)}>
-          Save lead form <ArrowRight />
+          Save {tab.toLowerCase()} <ArrowRight />
         </button>
       </article>
     );
+  }
   return (
     <article className="padding stack">
       <h2>Chatbot Settings</h2>

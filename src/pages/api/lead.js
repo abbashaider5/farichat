@@ -7,7 +7,7 @@ import {
   limit,
 } from "../../lib/server";
 import { validContact } from "../../lib/quote";
-import { loadSettings } from "../../lib/settings";
+import { loadSettings, activeForm } from "../../lib/settings";
 import { deliverLead } from "../../lib/sheets";
 import { extractLead } from "../../lib/extract-lead";
 import { sessionLead, markLead } from "../../lib/leadstore";
@@ -33,6 +33,13 @@ function values(fields, body) {
   return data;
 }
 
+function pick(fields, data, type, ids) {
+  const byId = ids.map((id) => data[id]).find(Boolean);
+  if (byId) return byId;
+  const field = fields.find((row) => row.type === type);
+  return field ? data[field.id] || "" : "";
+}
+
 export default async function lead(req, res) {
   try {
     const s = await widget(req, res);
@@ -41,6 +48,8 @@ export default async function lead(req, res) {
       session = clean(b.session, 55),
       settings = await loadSettings(s),
       existing = await sessionLead(s.id, session);
+    const active = activeForm(settings);
+    const formType = active.kind === "quote" ? "Quote Form" : "Lead Form";
     if (b.mode === "extract") {
       if (existing?.delivered) return res.json({ ok: true, duplicate: true });
       check(Array.isArray(b.messages), "Chat history required.");
@@ -54,6 +63,7 @@ export default async function lead(req, res) {
       const delivery = await deliverLead(s, settings, {
         ...extracted,
         source: "Auto Extracted from Chat",
+        formType: "Auto Extracted from Chat",
         session,
         datetime: new Date().toISOString(),
       });
@@ -69,9 +79,14 @@ export default async function lead(req, res) {
       });
       return res.json({ ok: true, lead: extracted, delivery });
     }
-    if (existing?.delivered && existing.source === "Form")
+    if (
+      existing?.delivered &&
+      (existing.formType === formType ||
+        existing.source === formType ||
+        existing.source === "Form")
+    )
       return res.json({ ok: true, duplicate: true, lead: existing });
-    const fields = settings.form.fields;
+    const fields = active.fields || [];
     const data = fields.length
       ? values(fields, b)
       : {
@@ -84,18 +99,44 @@ export default async function lead(req, res) {
         validContact(data.name, data.phone, data.email),
         "Please check your contact details.",
       );
+    const name = pick(fields, data, "text", ["name"]) || data.name || "";
+    const phone = pick(fields, data, "phone", ["phone"]) || data.phone || "";
+    const email = pick(fields, data, "email", ["email"]) || data.email || "";
+    if (name && phone && email)
+      check(
+        validContact(name, phone, email),
+        "Please check your contact details.",
+      );
+    const extras = fields
+      .filter((field) => !["name", "phone", "email", "requirement"].includes(field.id))
+      .map((field) => field.label + ": " + (data[field.id] || ""))
+      .filter((row) => !row.endsWith(": "))
+      .join("; ");
     const lead = {
-      name: data.name || "",
-      phone: data.phone || "",
-      email: data.email || "",
-      requirement: data.requirement || clean(b.requirement, 400) || "Quote request",
-      summary: "Lead form submitted in chat.",
-      source: "Form",
+      name,
+      phone,
+      email,
+      requirement:
+        data.requirement ||
+        clean(b.requirement, 400) ||
+        extras ||
+        (active.kind === "quote" ? "Quote request" : "Lead form"),
+      summary:
+        formType +
+        " submitted in chat." +
+        (extras ? " " + extras : ""),
+      source: formType,
+      formType,
       session,
       datetime: new Date().toISOString(),
     };
     const delivery = await deliverLead(s, settings, lead);
-    await markLead(s.id, session, { ...lead, ...data, delivery, delivered: true });
+    await markLead(s.id, session, {
+      ...lead,
+      ...data,
+      delivery,
+      delivered: true,
+    });
     await record(s.id, {
       type: "lead",
       name: lead.name,
@@ -103,7 +144,7 @@ export default async function lead(req, res) {
       email: lead.email,
       delivery,
       session,
-      source: "Form",
+      source: formType,
     });
     res.json({ ok: true, lead: { ...data, ...lead }, delivery });
   } catch (e) {

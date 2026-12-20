@@ -362,20 +362,44 @@ html.fari-embed #__next {
 }
 .mf-chat-form > div {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 8px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--line);
+}
+.mf-chat-form > div > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
 }
 .mf-chat-form > div strong {
   color: var(--navy);
   font-size: 13px;
+}
+.mf-chat-form > div small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 15px;
 }
 .mf-chat-form > div button {
   width: 27px;
   height: 27px;
   border-radius: 50%;
   color: var(--navy);
+  flex: none;
+}
+.mf-chat-skip {
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 650;
 }
 .mf-chat-form input,
 .mf-chat-form textarea,

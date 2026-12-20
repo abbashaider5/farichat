@@ -1,8 +1,9 @@
-import { widget, check, clean, fail, record } from "../../lib/server";
+import { widget, check, clean, fail, record, admin } from "../../lib/server";
 import { complete, streamComplete } from "../../lib/groq";
 import { identityReply } from "../../lib/identity";
-import { loadSettings } from "../../lib/settings";
+import { loadSettings, activeForm } from "../../lib/settings";
 import { searchKnowledge } from "../../lib/knowledge";
+import { sessionLead } from "../../lib/leadstore";
 export const config = { maxDuration: 60 };
 
 const priceAsk =
@@ -30,6 +31,33 @@ function systemPrompt(site, settings, facts) {
   );
 }
 
+function formState(settings, { submitted, contact, first, askedBefore }) {
+  const form = activeForm(settings);
+  if (submitted) return { form, showForm: false, block: false };
+  if (form.kind === "lead") {
+    const showForm =
+      form.trigger === "start" || (form.trigger === "after_first" && first);
+    const block =
+      form.trigger === "start" || (form.trigger === "after_first" && !first);
+    return { form, showForm: showForm || block, block };
+  }
+  const block = !!form.required && askedBefore && !contact;
+  return {
+    form,
+    showForm: contact || block,
+    block,
+  };
+}
+
+function filledForm(row, formType) {
+  return !!(
+    row?.delivered &&
+    (row.formType === formType ||
+      row.source === formType ||
+      row.source === "Form")
+  );
+}
+
 export default async function chat(req, res) {
   try {
     const s = await widget(req, res),
@@ -44,23 +72,28 @@ export default async function chat(req, res) {
     const q = history.at(-1)?.content;
     check(q && history.at(-1).role === "user", "Enter a message.");
     const settings = await loadSettings(s);
-    const submitted = b.submitted === true;
+    const form = activeForm(settings);
+    const formType = form.kind === "quote" ? "Quote Form" : "Lead Form";
+    const preview = await admin(req);
+    const submitted = preview
+      ? b.submitted === true
+      : filledForm(await sessionLead(s.id, clean(b.session, 55)), formType);
     const contact = wantsPrice(q) || b.quote === true;
-    const first = history.filter((m) => m.role === "user").length === 1;
-    let showQuote =
-      !submitted &&
-      (contact ||
-        settings.form.trigger === "start" ||
-        (settings.form.trigger === "after_first" && first) ||
-        (settings.form.trigger === "price" && contact));
-    if (settings.form.trigger === "price")
-      showQuote = !submitted && contact;
-    if (settings.form.trigger === "start") showQuote = !submitted;
+    const users = history.filter((m) => m.role === "user");
+    const first = users.length === 1;
+    const askedBefore = users.slice(0, -1).some((m) => wantsPrice(m.content));
+    const state = formState(settings, {
+      submitted,
+      contact,
+      first,
+      askedBefore,
+    });
+    let showQuote = state.showForm;
     let reply = s.id === "mfconveyor" ? identityReply(q) || "" : "";
     let links = [];
     const payload = {
       copy: {
-        title: settings.form.title,
+        title: state.form.title,
         invite: settings.priceMessage,
         thanks: settings.thanksMessage,
         ask: "Ask " + settings.bot + " anything…",
@@ -71,14 +104,27 @@ export default async function chat(req, res) {
         tagsEnabled: settings.tagsEnabled,
         tags: settings.tags,
         poweredBy: settings.poweredBy,
-        form: settings.form,
+        forms: settings.forms,
+        formKind: state.form.kind,
+        form: state.form,
         priceMessage: settings.priceMessage,
         thanksMessage: settings.thanksMessage,
         endMessage: settings.endMessage,
       },
     };
-    if (contact) {
-      reply = submitted ? settings.thanksMessage : settings.priceMessage;
+    if (state.block) {
+      reply =
+        state.form.kind === "lead"
+          ? state.form.subtitle || "Please share your details to start chat."
+          : settings.priceMessage;
+      showQuote = true;
+    } else if (contact) {
+      reply = submitted
+        ? settings.thanksMessage
+        : state.form.kind === "quote"
+          ? settings.priceMessage
+          : "I'd be happy to help. I can't share prices in chat. Our team can send a quote after we have your details.";
+      if (state.form.kind === "quote") showQuote = !submitted;
     } else if (!reply) {
       const query = history
         .filter((m) => m.role === "user")
@@ -105,7 +151,7 @@ export default async function chat(req, res) {
         reply = text.trim();
         if (!reply) reply = "Please try again.";
         if (priceLeak.test(reply)) {
-          showQuote = !submitted;
+          showQuote = !submitted && state.form.kind === "quote";
           reply = submitted ? settings.thanksMessage : settings.priceMessage;
           res.write(
             JSON.stringify({
@@ -141,15 +187,15 @@ export default async function chat(req, res) {
       }
       reply = await complete(system, history);
       if (priceLeak.test(reply)) {
-        showQuote = !submitted;
+        showQuote = !submitted && state.form.kind === "quote";
         reply = submitted ? settings.thanksMessage : settings.priceMessage;
       } else
         links = results
           .filter((r) => r.url && r.score > 0.56)
           .slice(0, 2)
           .map((r) => ({ name: r.title, url: r.url }));
-    } else if (showQuote && settings.form.trigger !== "price")
-      reply = [reply, settings.priceMessage].filter(Boolean).join("\n");
+    } else if (showQuote && state.form.kind === "lead" && first)
+      reply = reply;
     check(reply, "Please try again.", 503);
     await record(s.id, {
       type: "chat",

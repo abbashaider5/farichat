@@ -31,8 +31,21 @@ function ink(hex) {
   const b = parseInt(value.slice(4, 6), 16);
   return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? "#142033" : "#ffffff";
 }
+function prefill(field, saved) {
+  if (saved[field.id]) return saved[field.id];
+  if (field.type === "phone") return saved.phone || "";
+  if (field.type === "email") return saved.email || "";
+  if (field.id === "name" || /name/i.test(field.label || ""))
+    return saved.name || "";
+  if (field.id === "requirement") return saved.requirement || "";
+  return "";
+}
 export default function Chat({ site: s, preview, token, phone }) {
   const key = (preview ? "preview:" : "chat:") + s.id;
+  const kind = s.formKind === "quote" ? "quote" : "lead";
+  const form = s.form || {};
+  const leadGate = kind === "lead";
+  const mustFill = leadGate || !!form.required;
   const [sid, setSid] = useState(() => read(key + "session", crypto.randomUUID()));
   const [view, setView] = useState(
     preview ? "open" : read(key + "closed", false) ? "closed" : "hello",
@@ -40,21 +53,14 @@ export default function Chat({ site: s, preview, token, phone }) {
   const [messages, setMessages] = useState(() =>
     read(key, [{ role: "assistant", content: s.greeting, time: Date.now() }]),
   );
-  const mustFill = !!s.form?.required;
-  const [submitted, setSubmitted] = useState(() => {
-    try {
-      return localStorage.getItem(key + "lead") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [submitted, setSubmitted] = useState(() => read(key + kind + "done", false));
   const [skipped, setSkipped] = useState(() =>
-    s.form?.required ? false : read(key + "skipped", false),
+    mustFill ? false : read(key + "skipped", false),
   );
   const [quote, setQuote] = useState(() => {
     if (submitted) return false;
     if (read(key + "quote", false)) return true;
-    return s.form?.trigger === "start" && (mustFill || !skipped);
+    return leadGate && form.trigger === "start";
   });
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -67,15 +73,16 @@ export default function Chat({ site: s, preview, token, phone }) {
   const end = useRef(null);
   const log = useRef(null);
   const idle = useRef(null);
-  const fields = s.form?.fields || [];
+  const fields = form.fields || [];
   useEffect(() => {
     store(key + "session", sid);
     store(key, messages);
     store(key + "ended", ended);
     store(key + "skipped", skipped);
     store(key + "quote", quote);
+    store(key + kind + "done", submitted);
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, view, typing, quote, error, ended, sid, skipped]);
+  }, [messages, view, typing, quote, error, ended, sid, skipped, submitted]);
   useEffect(() => {
     if (!preview) parent.postMessage({ fariState: ended ? "ended" : view }, "*");
     if (view !== "hello") store(key + "closed", true);
@@ -123,6 +130,9 @@ export default function Chat({ site: s, preview, token, phone }) {
     } catch {}
     if (!preview) parent.postMessage({ fariLead: next }, "*");
   }
+  function openForm() {
+    setQuote(true);
+  }
   async function capture(reason) {
     if (preview || submitted) return;
     try {
@@ -148,17 +158,19 @@ export default function Chat({ site: s, preview, token, phone }) {
     setMessages([{ role: "assistant", content: s.greeting, time: Date.now() }]);
     setEnded(false);
     setAskEnd(false);
-    setQuote(s.form?.trigger === "start");
+    setQuote(leadGate && form.trigger === "start");
     setSkipped(false);
-    store(key + "quote", s.form?.trigger === "start");
+    store(key + "quote", leadGate && form.trigger === "start");
     setSubmitted(false);
+    store(key + kind + "done", false);
     setError("");
-    try {
-      localStorage.removeItem(key + "lead");
-    } catch {}
   }
   async function ask(text, isQuote = false) {
     if (!text.trim() || busy || typing || ended) return;
+    if (leadGate && !submitted && form.trigger === "start") {
+      openForm();
+      return;
+    }
     if (askEnd && /^(yes|haan|ha|end( it| chat)?|please end)\b/i.test(text.trim())) {
       setMessages([
         ...messages,
@@ -184,6 +196,8 @@ export default function Chat({ site: s, preview, token, phone }) {
           .map(({ role, content }) => ({ role, content })),
         quote: isQuote,
         submitted,
+        skipped,
+        formPending: quote,
       });
       if (b.body) {
         const reader = b.body.getReader();
@@ -221,7 +235,7 @@ export default function Chat({ site: s, preview, token, phone }) {
           }
         }
         if (!submitted && meta.showQuote && (mustFill || !skipped || isQuote))
-          setQuote(true);
+          openForm();
         if (meta.askEnd) setAskEnd(true);
       } else {
         setMessages([
@@ -234,7 +248,7 @@ export default function Chat({ site: s, preview, token, phone }) {
           },
         ]);
         if (!submitted && b.showQuote && (mustFill || !skipped || isQuote))
-          setQuote(true);
+          openForm();
         if (b.askEnd) setAskEnd(true);
       }
     } catch (e) {
@@ -247,22 +261,22 @@ export default function Chat({ site: s, preview, token, phone }) {
     e.preventDefault();
     if (busy || typing || submitted || ended) return;
     const data = Object.fromEntries(new FormData(e.currentTarget));
-    if (preview) return setError("Preview only. No contact details were sent.");
     setBusy(true);
     setError("");
     try {
-      const b = await send("lead", data);
+      const lead = preview
+        ? data
+        : (await send("lead", { ...data, formType: kind })).lead || data;
       setSubmitted(true);
       setQuote(false);
-      remember(b.lead || data);
-      try {
-        localStorage.setItem(key + "lead", "1");
-      } catch {}
+      remember(lead);
       setMessages([
         ...messages,
         {
           role: "assistant",
-          content: s.thanksMessage || "Thank you! Our team will contact you soon.",
+          content: preview
+            ? "Preview only. No contact details were sent."
+            : s.thanksMessage || "Thank you! Our team will contact you soon.",
           time: Date.now(),
         },
       ]);
@@ -389,7 +403,10 @@ export default function Chat({ site: s, preview, token, phone }) {
             {quote && (
               <form onSubmit={submit} className="mf-chat-form" dir="auto">
                 <div>
-                  <strong>{s.form?.title || "Request a Quote"}</strong>
+                  <div>
+                    <strong>{form.title || (leadGate ? "Please share your details to start chat" : "Get a Quote")}</strong>
+                    {form.subtitle && <small>{form.subtitle}</small>}
+                  </div>
                   {!mustFill && (
                     <button
                       type="button"
@@ -397,7 +414,7 @@ export default function Chat({ site: s, preview, token, phone }) {
                         setSkipped(true);
                         setQuote(false);
                       }}
-                      aria-label="Close"
+                      aria-label="Skip"
                     >
                       <X size={16} />
                     </button>
@@ -412,14 +429,14 @@ export default function Chat({ site: s, preview, token, phone }) {
                         name={field.id}
                         required={field.required}
                         placeholder={field.placeholder}
-                        defaultValue={saved[field.id] || ""}
+                        defaultValue={prefill(field, saved)}
                         rows={2}
                       />
                     ) : field.type === "dropdown" ? (
                       <select
                         name={field.id}
                         required={field.required}
-                        defaultValue={saved[field.id] || ""}
+                        defaultValue={prefill(field, saved)}
                       >
                         <option value="">Select</option>
                         {field.options.map((option) => (
@@ -431,7 +448,7 @@ export default function Chat({ site: s, preview, token, phone }) {
                         name={field.id}
                         required={field.required}
                         placeholder={field.placeholder}
-                        defaultValue={saved[field.id] || ""}
+                        defaultValue={prefill(field, saved)}
                         type={
                           field.type === "phone"
                             ? "tel"
@@ -444,8 +461,20 @@ export default function Chat({ site: s, preview, token, phone }) {
                   </label>
                 ))}
                 <button disabled={busy || typing} type="submit">
-                  {busy ? "Sending…" : s.form?.submit || "Submit Request"}
+                  {busy ? "Sending…" : form.submit || (leadGate ? "Start Chat" : "Request Quote")}
                 </button>
+                {!mustFill && (
+                  <button
+                    type="button"
+                    className="mf-chat-skip"
+                    onClick={() => {
+                      setSkipped(true);
+                      setQuote(false);
+                    }}
+                  >
+                    Skip
+                  </button>
+                )}
               </form>
             )}
             {askEnd && (
@@ -474,6 +503,7 @@ export default function Chat({ site: s, preview, token, phone }) {
                   </button>
                 ))}
               {!submitted &&
+                kind === "quote" &&
                 !(s.tagsEnabled &&
                   (s.tags || []).some((tag) =>
                     /quote/i.test(tag.text + tag.message),
@@ -482,10 +512,10 @@ export default function Chat({ site: s, preview, token, phone }) {
                     disabled={typing}
                     onClick={() => {
                       setSkipped(false);
-                      ask(s.form?.title || "Request a Quote", true);
+                      ask(form.title || "Request a Quote", true);
                     }}
                   >
-                    {s.form?.title || "Request a Quote"}
+                    {form.title || "Get a Quote"}
                   </button>
                 )}
               <button disabled={typing || busy} onClick={() => setConfirm(true)}>

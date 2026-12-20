@@ -1,19 +1,140 @@
 import { read, save, clean, check } from "./server";
 
 const cache = new Map();
-const wait = 8000;
+const wait = 1000;
 const path = (id) => "sites/" + id + "/chatbot.json";
 const tones = ["friendly", "professional", "concise", "warm"];
-const triggers = ["start", "after_first", "price"];
+const leadTriggers = ["start", "after_first"];
 const types = ["text", "phone", "email", "textarea", "dropdown"];
 const columns = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const kinds = ["lead", "quote"];
+
+function defaultFields() {
+  return [
+    {
+      id: "name",
+      label: "Your Name",
+      type: "text",
+      required: true,
+      placeholder: "Enter your name",
+      options: [],
+    },
+    {
+      id: "phone",
+      label: "Phone Number",
+      type: "phone",
+      required: true,
+      placeholder: "Enter your phone number",
+      options: [],
+    },
+    {
+      id: "email",
+      label: "Email Address",
+      type: "email",
+      required: true,
+      placeholder: "Enter your email",
+      options: [],
+    },
+    {
+      id: "requirement",
+      label: "Requirement",
+      type: "textarea",
+      required: false,
+      placeholder: "Tell us what you need",
+      options: [],
+    },
+  ];
+}
+
+function blankForm(kind) {
+  if (kind === "lead")
+    return {
+      trigger: "after_first",
+      title: "Please share your details to start chat",
+      subtitle: "Share your name, phone and email so we can continue.",
+      submit: "Start Chat",
+      fields: defaultFields(),
+    };
+  return {
+    required: false,
+    title: "Get a Quote",
+    subtitle: "Share your details and our team will send a quote.",
+    submit: "Request Quote",
+    fields: defaultFields(),
+  };
+}
+
+function copyFields(fields, fallback) {
+  return Array.isArray(fields) ? fields : fallback;
+}
+
+export function activeKind(settings) {
+  return settings?.forms?.active === "quote" ? "quote" : "lead";
+}
+
+export function activeForm(settings) {
+  const kind = activeKind(settings);
+  return { kind, ...(settings?.forms?.[kind] || blankForm(kind)) };
+}
+
+function normalizeForms(stored) {
+  const v = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  const old = v.form && typeof v.form === "object" ? v.form : null;
+  const saved = v.forms && typeof v.forms === "object" ? v.forms : {};
+  const leadBase = blankForm("lead");
+  const quoteBase = blankForm("quote");
+  const leadTrigger = leadTriggers.includes(saved.lead?.trigger)
+    ? saved.lead.trigger
+    : old?.trigger === "start"
+      ? "start"
+      : "after_first";
+  const active = kinds.includes(saved.active)
+    ? saved.active
+    : old?.trigger === "price"
+      ? "quote"
+      : "lead";
+  return {
+    active,
+    lead: {
+      ...leadBase,
+      ...(saved.lead || {}),
+      trigger: leadTrigger,
+      title: saved.lead?.title || leadBase.title,
+      subtitle: saved.lead?.subtitle || leadBase.subtitle,
+      submit: saved.lead?.submit || leadBase.submit,
+      fields: copyFields(saved.lead?.fields, copyFields(old?.fields, leadBase.fields)),
+    },
+    quote: {
+      ...quoteBase,
+      ...(saved.quote || {}),
+      required: saved.quote ? !!saved.quote.required : !!old?.required,
+      title: saved.quote?.title || old?.title || quoteBase.title,
+      subtitle: saved.quote?.subtitle || quoteBase.subtitle,
+      submit: saved.quote?.submit || old?.submit || quoteBase.submit,
+      fields: copyFields(saved.quote?.fields, copyFields(old?.fields, quoteBase.fields)),
+    },
+  };
+}
+
+function snapshot(forms) {
+  const kind = forms.active === "quote" ? "quote" : "lead";
+  const form = forms[kind];
+  return {
+    trigger: kind === "lead" ? form.trigger : "price",
+    required: kind === "lead" ? true : !!form.required,
+    title: form.title,
+    subtitle: form.subtitle,
+    submit: form.submit,
+    fields: form.fields,
+  };
+}
 
 export function defaults(site) {
   const mf = site.id === "mfconveyor";
+  const forms = normalizeForms({});
   return {
     bot: site.bot || "Fari",
-    greeting:
-      site.greeting || "Hi! How can I help you today?",
+    greeting: site.greeting || "Hi! How can I help you today?",
     tone: "friendly",
     systemPrompt: mf
       ? "You are Fari, the official AI assistant for MF Conveyor. I am Fari. I was created by Abbas, co-founder of MF Conveyor, to help visitors with conveyor and material handling questions. Use only the supplied company facts. If a fact is missing, say you do not have that information. Never request budget details in chat."
@@ -39,46 +160,8 @@ export function defaults(site) {
       text: "Powered by farichat.com",
       url: "https://farichat.com",
     },
-    form: {
-      trigger: "after_first",
-      required: false,
-      title: "Request a Quote",
-      submit: "Submit Request",
-      fields: [
-        {
-          id: "name",
-          label: "Your Name",
-          type: "text",
-          required: true,
-          placeholder: "Enter your name",
-          options: [],
-        },
-        {
-          id: "phone",
-          label: "Phone Number",
-          type: "phone",
-          required: true,
-          placeholder: "Enter your phone number",
-          options: [],
-        },
-        {
-          id: "email",
-          label: "Email Address",
-          type: "email",
-          required: true,
-          placeholder: "Enter your email",
-          options: [],
-        },
-        {
-          id: "requirement",
-          label: "Requirement",
-          type: "textarea",
-          required: false,
-          placeholder: "Tell us what you need",
-          options: [],
-        },
-      ],
-    },
+    forms,
+    form: snapshot(forms),
     sheet: {
       url: "",
       sheetId: "",
@@ -92,6 +175,7 @@ export function defaults(site) {
         summary: "F",
         source: "G",
         session: "H",
+        formType: "I",
       },
     },
   };
@@ -100,16 +184,14 @@ export function defaults(site) {
 function merge(site, stored) {
   const base = defaults(site);
   const v = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  const forms = normalizeForms(v);
   return {
     ...base,
     ...v,
     tags: Array.isArray(v.tags) ? v.tags : base.tags,
     poweredBy: { ...base.poweredBy, ...(v.poweredBy || {}) },
-    form: {
-      ...base.form,
-      ...(v.form || {}),
-      fields: Array.isArray(v.form?.fields) ? v.form.fields : base.form.fields,
-    },
+    forms,
+    form: snapshot(forms),
     sheet: {
       ...base.sheet,
       ...(v.sheet || {}),
@@ -145,6 +227,19 @@ function field(row, i) {
   };
 }
 
+function cleanForm(kind, row, fallback) {
+  const next = {
+    title: clean(row?.title, 80) || fallback.title,
+    subtitle: clean(row?.subtitle, 160),
+    submit: clean(row?.submit, 40) || fallback.submit,
+    fields: (row?.fields || []).slice(0, 12).map(field),
+  };
+  if (kind === "lead")
+    next.trigger = leadTriggers.includes(row?.trigger) ? row.trigger : "after_first";
+  else next.required = !!row?.required;
+  return next;
+}
+
 export function validateSettings(site, body) {
   const next = merge(site, body);
   next.bot = clean(next.bot, 40);
@@ -168,13 +263,17 @@ export function validateSettings(site, body) {
     text: clean(next.poweredBy.text, 80),
     url: clean(next.poweredBy.url, 300),
   };
-  next.form.trigger = triggers.includes(next.form.trigger)
-    ? next.form.trigger
-    : "after_first";
-  next.form.required = !!next.form.required;
-  next.form.title = clean(next.form.title, 80);
-  next.form.submit = clean(next.form.submit, 40);
-  next.form.fields = (next.form.fields || []).slice(0, 12).map(field);
+  const forms = normalizeForms(next);
+  next.forms = {
+    active: kinds.includes(body?.forms?.active)
+      ? body.forms.active
+      : kinds.includes(next.forms.active)
+        ? next.forms.active
+        : "lead",
+    lead: cleanForm("lead", forms.lead, blankForm("lead")),
+    quote: cleanForm("quote", forms.quote, blankForm("quote")),
+  };
+  next.form = snapshot(next.forms);
   next.sheet.url = clean(next.sheet.url, 500);
   next.sheet.sheetId = clean(next.sheet.sheetId, 200)
     .replace(/^https:\/\/docs\.google\.com\/spreadsheets\/d\//, "")
@@ -190,17 +289,27 @@ export function validateSettings(site, body) {
     "summary",
     "source",
     "session",
+    "formType",
   ]) {
     const col = clean(next.sheet.mapping?.[key], 2).toUpperCase();
     mapping[key] = columns.includes(col) ? col : defaults(site).sheet.mapping[key];
   }
   next.sheet.mapping = mapping;
   check(next.bot && next.greeting && next.systemPrompt && next.priceMessage, "Check the chatbot name, greeting, prompt and price message.");
-  check(next.form.fields.length && next.form.fields.every((f) => f.label), "Add at least one lead form field with a label.");
-  check(
-    next.form.fields.every((f) => f.type !== "dropdown" || f.options.length),
-    "Add dropdown options for every dropdown field.",
-  );
+  for (const kind of kinds) {
+    const form = next.forms[kind];
+    check(form.fields.length && form.fields.every((f) => f.label), "Add at least one " + kind + " form field with a label.");
+    check(
+      form.fields.every((f) => f.type !== "dropdown" || f.options.length),
+      "Add dropdown options for every dropdown field.",
+    );
+    check(
+      form.fields.some((f) => f.id === "name" || /name/i.test(f.label)) &&
+        form.fields.some((f) => f.id === "phone" || f.type === "phone") &&
+        form.fields.some((f) => f.id === "email" || f.type === "email"),
+      "Keep name, phone and email fields on the " + kind + " form.",
+    );
+  }
   check(
     !next.poweredBy.url || /^https:\/\/[^ \n]+$/.test(next.poweredBy.url),
     "Use an HTTPS Powered by link.",
@@ -225,6 +334,7 @@ export async function saveSettings(site, body) {
 }
 
 export function publicSettings(site, settings) {
+  const form = activeForm(settings);
   return {
     bot: settings.bot,
     greeting: settings.greeting,
@@ -234,7 +344,9 @@ export function publicSettings(site, settings) {
     tagsEnabled: settings.tagsEnabled,
     tags: settings.tags,
     poweredBy: settings.poweredBy,
-    form: settings.form,
+    forms: settings.forms,
+    formKind: form.kind,
+    form,
     navy: site.navy,
     accent: site.accent,
     avatar: site.avatar,

@@ -43,7 +43,9 @@ const pages = [
   ["Insights", BarChart3],
   ["Appearance", Settings2],
   ["Chatbot", Bot],
+  ["Form Settings", ClipboardList],
   ["Lead Form", ClipboardList],
+  ["Quote Form", FileText],
   ["Google Sheet", Sheet],
   ["Install", Code2],
 ];
@@ -171,7 +173,7 @@ export default function Home({ signedIn }) {
       api("install", { id })
         .then((r) => current && setInstall(r))
         .catch((e) => current && err(e.message));
-    if (["Chatbot", "Lead Form", "Google Sheet"].includes(tab))
+    if (["Chatbot", "Form Settings", "Lead Form", "Quote Form", "Google Sheet"].includes(tab))
       api("chatbot", { id })
         .then((r) => current && setChatbot(r.settings))
         .catch((e) => current && err(e.message));
@@ -883,8 +885,12 @@ export default function Home({ signedIn }) {
                           "Customize your assistant and control access.",
                         Chatbot:
                           "Edit the chatbot name, greeting, tone, prompt and tags.",
+                        "Form Settings":
+                          "Choose whether chat uses the Lead Form or the Quote Form.",
                         "Lead Form":
-                          "Build the quote form visitors fill in during chat.",
+                          "Build the Lead Form visitors fill before chat continues.",
+                        "Quote Form":
+                          "Build the Quote Form shown when a visitor asks for a price.",
                         "Google Sheet":
                           "Connect a Google Sheet in three simple steps.",
                         Install:
@@ -1075,7 +1081,7 @@ export default function Home({ signedIn }) {
               {tab === "Appearance" && (
                 <article className="padding">{settings(false)}</article>
               )}
-              {["Chatbot", "Lead Form", "Google Sheet"].includes(tab) && (
+              {["Chatbot", "Form Settings", "Lead Form", "Quote Form", "Google Sheet"].includes(tab) && (
                 <ChatbotAdmin
                   key={tab + (chatbot ? "ready" : "load") + id}
                   tab={tab}

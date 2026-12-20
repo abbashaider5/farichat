@@ -1,4 +1,4 @@
-# Fari AI
+# FariChat
 
 Private single-admin workspace with separate assistants per domain. Sign in at /, add a website and add text, FAQs, a public HTTPS page on the registered domain, or a text-based PDF, DOCX, XLSX, CSV, Markdown or TXT file. Review extracted text before indexing. Sources are snapshots. Replace a source by adding its updated version and removing the old one. Files up to 2.8 MB, 60,000 characters per source, 50 sources per site. No OCR or automatic crawl.
 

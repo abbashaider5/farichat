@@ -54,7 +54,7 @@ function Logo() {
         <b />
         <b />
       </i>
-      Fari <span>AI</span>
+      Fari<span>Chat</span>
     </div>
   );
 }

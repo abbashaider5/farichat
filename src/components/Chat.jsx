@@ -23,6 +23,14 @@ function profile() {
     return {};
   }
 }
+function ink(hex) {
+  const value = String(hex || "").replace("#", "");
+  if (!/^[a-f0-9]{6}$/i.test(value)) return "#ffffff";
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? "#142033" : "#ffffff";
+}
 export default function Chat({ site: s, preview, token }) {
   const key = (preview ? "preview:" : "chat:") + s.id;
   const [sid, setSid] = useState(() => read(key + "session", crypto.randomUUID()));
@@ -67,7 +75,14 @@ export default function Chat({ site: s, preview, token }) {
     idle.current = setTimeout(() => capture("idle"), 120000);
     return () => clearTimeout(idle.current);
   }, [messages, view, ended, preview]);
-  const style = { "--navy": s.navy, "--yellow": s.accent };
+  const navy = s.navy || "#0a2239";
+  const accent = s.accent || "#ffc107";
+  const style = {
+    "--navy": navy,
+    "--yellow": accent,
+    "--on-navy": ink(navy),
+    "--on-accent": ink(accent),
+  };
   const avatar = (online = false) => (
     <span className="mf-chat-avatar">
       <img
@@ -248,7 +263,8 @@ export default function Chat({ site: s, preview, token }) {
         {view === "hello" && (
           <div className="mf-chat-hello">
             <button onClick={() => setView("open")}>
-              <strong>Hi, I am {s.bot} 👋</strong>How can I help you?
+              <strong>{s.bot}</strong>
+              {s.greeting}
             </button>
             <button aria-label="Dismiss" onClick={() => setView("closed")}>
               <X size={14} />
@@ -278,7 +294,7 @@ export default function Chat({ site: s, preview, token }) {
           <strong>{s.bot}</strong>
           <span>
             <i />
-            Online - Typically replies instantly
+            {s.name || "Online"}
           </span>
         </div>
         {!preview && (
@@ -345,8 +361,7 @@ export default function Chat({ site: s, preview, token }) {
             {typing && (
               <div className="mf-chat-row bot">
                 {avatar()}
-                <div className="mf-chat-typing">
-                  <span>{s.bot} is typing...</span>
+                <div className="mf-chat-typing" aria-label={s.bot + " is typing"}>
                   <i />
                   <i />
                   <i />

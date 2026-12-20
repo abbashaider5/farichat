@@ -38,7 +38,7 @@ a {
   right: 16px;
 }
 .mf-chat-head button {
-  color: white;
+  color: var(--on-navy, white);
 }
 .mf-chat-panel input {
   min-width: 0;

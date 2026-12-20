@@ -28,13 +28,20 @@ import {
   KeyRound,
   ExternalLink,
   CircleAlert,
+  Bot,
+  ClipboardList,
+  Sheet,
 } from "lucide-react";
+import ChatbotAdmin from "../components/ChatbotAdmin";
 const pages = [
   ["Knowledge", BookOpen],
   ["Conversations", MessagesSquare],
   ["Leads", Users],
   ["Insights", BarChart3],
   ["Appearance", Settings2],
+  ["Chatbot", Bot],
+  ["Lead Form", ClipboardList],
+  ["Google Sheet", Sheet],
   ["Install", Code2],
 ];
 const defaults = {
@@ -96,7 +103,8 @@ export default function Home() {
   const [provider, setProvider] = useState(null),
     [area, setArea] = useState("site"),
     [install, setInstall] = useState(null),
-    [installs, setInstalls] = useState([]);
+    [installs, setInstalls] = useState([]),
+    [chatbot, setChatbot] = useState(null);
   const s = sites?.find((v) => v.id === id);
   async function load(selected) {
     const { sites } = await api("list");
@@ -134,6 +142,7 @@ export default function Home() {
     setEvents([]);
     setCursor("");
     setInstall(null);
+    setChatbot(null);
     search("");
     err("");
     api("detail", { id })
@@ -153,6 +162,10 @@ export default function Home() {
     if (tab === "Install")
       api("install", { id })
         .then((r) => current && setInstall(r))
+        .catch((e) => current && err(e.message));
+    if (["Chatbot", "Lead Form", "Google Sheet"].includes(tab))
+      api("chatbot", { id })
+        .then((r) => current && setChatbot(r.settings))
         .catch((e) => current && err(e.message));
     return () => {
       current = false;
@@ -720,6 +733,12 @@ export default function Home() {
                         Leads: "Quote requests saved for " + s.domain + ".",
                         Appearance:
                           "Customize your assistant and control access.",
+                        Chatbot:
+                          "Edit Fari's name, greeting, tone, prompt, tags and footer.",
+                        "Lead Form":
+                          "Build the quote form visitors fill in during chat.",
+                        "Google Sheet":
+                          "Connect a Google Sheet and map lead columns.",
                         Install:
                           "See whether the chatbot is connected and add it to your website.",
                         Insights:
@@ -824,6 +843,28 @@ export default function Home() {
 
               {tab === "Appearance" && (
                 <article className="padding">{settings(false)}</article>
+              )}
+              {["Chatbot", "Lead Form", "Google Sheet"].includes(tab) && (
+                <ChatbotAdmin
+                  key={tab + (chatbot ? "ready" : "load") + id}
+                  tab={tab}
+                  settings={chatbot}
+                  busy={busy}
+                  onSave={(next) =>
+                    run(async () => {
+                      const r = await api("saveChatbot", { id, settings: next });
+                      setChatbot(r.settings);
+                      await load(id);
+                      tell("Chatbot settings saved.");
+                    })
+                  }
+                  onTest={() =>
+                    run(async () => {
+                      await api("testSheet", { id });
+                      tell("Test row sent to Google Sheet.");
+                    })
+                  }
+                />
               )}
               {tab === "Install" && (
                 <>

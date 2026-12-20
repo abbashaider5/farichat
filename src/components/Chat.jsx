@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
 import { X, Minus, Send, ChevronUp } from "lucide-react";
-import { english, validContact } from "../lib/quote";
 const clock = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
   minute: "2-digit",
@@ -17,21 +16,31 @@ function read(key, otherwise) {
     return otherwise;
   }
 }
+function profile() {
+  try {
+    return JSON.parse(localStorage.getItem("fari_lead") || "null") || {};
+  } catch {
+    return {};
+  }
+}
 export default function Chat({ site: s, preview, token }) {
   const key = (preview ? "preview:" : "chat:") + s.id;
-  const [sid] = useState(() => read(key + "session", crypto.randomUUID()));
+  const [sid, setSid] = useState(() => read(key + "session", crypto.randomUUID()));
   const [view, setView] = useState(
     preview ? "open" : read(key + "closed", false) ? "closed" : "hello",
   );
   const [messages, setMessages] = useState(() =>
     read(key, [{ role: "assistant", content: s.greeting, time: Date.now() }]),
   );
-  const [copy, setCopy] = useState(() => read(key + "copy", english));
-  const [quote, setQuote] = useState(false),
-    [busy, setBusy] = useState(false),
-    [typing, setTyping] = useState(false),
-    [error, setError] = useState(""),
-    [draft, setDraft] = useState("");
+  const [quote, setQuote] = useState(s.form?.trigger === "start");
+  const [busy, setBusy] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState("");
+  const [askEnd, setAskEnd] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [ended, setEnded] = useState(() => read(key + "ended", false));
+  const [saved, setSaved] = useState(() => profile());
   const [submitted, setSubmitted] = useState(() => {
     try {
       return localStorage.getItem(key + "lead") === "1";
@@ -40,21 +49,24 @@ export default function Chat({ site: s, preview, token }) {
     }
   });
   const end = useRef(null);
+  const idle = useRef(null);
+  const fields = s.form?.fields || [];
   useEffect(() => {
     store(key + "session", sid);
     store(key, messages);
-    store(key + "copy", copy);
+    store(key + "ended", ended);
     end.current?.scrollIntoView({ block: "nearest" });
-  }, [messages, view, typing, quote, copy, error]);
+  }, [messages, view, typing, quote, error, ended, sid]);
   useEffect(() => {
-    if (!preview) parent.postMessage({ fariState: view }, "*");
+    if (!preview) parent.postMessage({ fariState: ended ? "ended" : view }, "*");
     if (view !== "hello") store(key + "closed", true);
-    const esc = (e) => {
-      if (e.key === "Escape" && !preview) setView("closed");
-    };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [view]);
+  }, [view, ended]);
+  useEffect(() => {
+    clearTimeout(idle.current);
+    if (preview || ended || view !== "open") return;
+    idle.current = setTimeout(() => capture("idle"), 120000);
+    return () => clearTimeout(idle.current);
+  }, [messages, view, ended, preview]);
   const style = { "--navy": s.navy, "--yellow": s.accent };
   const avatar = (online = false) => (
     <span className="mf-chat-avatar">
@@ -66,19 +78,67 @@ export default function Chat({ site: s, preview, token }) {
       {online && <i />}
     </span>
   );
-  const label = (t) => t.replaceAll("Fari", s.bot);
   async function send(api, data) {
     const r = await fetch("/api/" + api, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...data, id: s.id, token, session: sid }),
     });
+    if ((r.headers.get("content-type") || "").includes("ndjson")) return r;
     const body = await r.json();
-    if (!r.ok) throw Error(body.error || copy.failed);
+    if (!r.ok) throw Error(body.error || "Please try again.");
     return body;
   }
+  function remember(lead) {
+    const next = { ...saved, ...lead };
+    setSaved(next);
+    try {
+      localStorage.setItem("fari_lead", JSON.stringify(next));
+    } catch {}
+    if (!preview) parent.postMessage({ fariLead: next }, "*");
+  }
+  async function capture(reason) {
+    if (preview || submitted) return;
+    try {
+      const b = await send("lead", {
+        mode: "extract",
+        reason,
+        messages: messages.map(({ role, content }) => ({ role, content })),
+      });
+      if (b.lead) remember(b.lead);
+    } catch {}
+  }
+  async function finish() {
+    setConfirm(false);
+    setBusy(true);
+    await capture("end");
+    setEnded(true);
+    setView("open");
+    setBusy(false);
+  }
+  function restart() {
+    const next = crypto.randomUUID();
+    setSid(next);
+    setMessages([{ role: "assistant", content: s.greeting, time: Date.now() }]);
+    setEnded(false);
+    setAskEnd(false);
+    setQuote(s.form?.trigger === "start");
+    setSubmitted(false);
+    setError("");
+    try {
+      localStorage.removeItem(key + "lead");
+    } catch {}
+  }
   async function ask(text, isQuote = false) {
-    if (!text.trim() || busy || typing) return;
+    if (!text.trim() || busy || typing || ended) return;
+    if (askEnd && /^(yes|haan|ha|end( it| chat)?|please end)\b/i.test(text.trim())) {
+      setMessages([
+        ...messages,
+        { role: "user", content: text.trim(), time: Date.now() },
+      ]);
+      setDraft("");
+      return finish();
+    }
     const next = [
       ...messages,
       { role: "user", content: text.trim(), time: Date.now() },
@@ -87,25 +147,66 @@ export default function Chat({ site: s, preview, token }) {
     setDraft("");
     setError("");
     setTyping(true);
+    setAskEnd(false);
     try {
       const b = await send("chat", {
+        stream: true,
         messages: next
           .slice(-40)
           .map(({ role, content }) => ({ role, content })),
         quote: isQuote,
         submitted,
       });
-      setMessages([
-        ...next,
-        {
-          role: "assistant",
-          content: b.reply,
-          time: Date.now(),
-          links: b.links,
-        },
-      ]);
-      setCopy(b.copy);
-      if (!submitted && b.showQuote) setQuote(true);
+      if (b.body) {
+        const reader = b.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "",
+          reply = "",
+          started = false,
+          meta = {};
+        const paint = (content, extra = {}) =>
+          setMessages([
+            ...next,
+            { role: "assistant", content, time: Date.now(), ...extra },
+          ]);
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const row = JSON.parse(line);
+            if (row.type === "token") {
+              if (!started) {
+                started = true;
+                setTyping(false);
+              }
+              reply += row.text;
+              paint(reply);
+            } else if (row.type === "replace" || row.type === "done") {
+              meta = row;
+              reply = row.reply || reply;
+              paint(reply, { links: row.links });
+            }
+          }
+        }
+        if (!submitted && meta.showQuote) setQuote(true);
+        if (meta.askEnd) setAskEnd(true);
+      } else {
+        setMessages([
+          ...next,
+          {
+            role: "assistant",
+            content: b.reply,
+            time: Date.now(),
+            links: b.links,
+          },
+        ]);
+        if (!submitted && b.showQuote) setQuote(true);
+        if (b.askEnd) setAskEnd(true);
+      }
     } catch (e) {
       setError(e.message);
     } finally {
@@ -114,28 +215,29 @@ export default function Chat({ site: s, preview, token }) {
   }
   async function submit(e) {
     e.preventDefault();
-    if (busy || typing || submitted) return;
-    const { name, email, phone } = Object.fromEntries(
-      new FormData(e.currentTarget),
-    );
-    if (!validContact(name.trim(), phone, email.trim()))
-      return setError(copy.invalid);
+    if (busy || typing || submitted || ended) return;
+    const data = Object.fromEntries(new FormData(e.currentTarget));
     if (preview) return setError("Preview only. No contact details were sent.");
     setBusy(true);
     setError("");
     try {
-      await send("lead", { name, phone, email });
+      const b = await send("lead", data);
       setSubmitted(true);
       setQuote(false);
+      remember(b.lead || data);
       try {
         localStorage.setItem(key + "lead", "1");
       } catch {}
       setMessages([
         ...messages,
-        { role: "assistant", content: copy.thanks, time: Date.now() },
+        {
+          role: "assistant",
+          content: s.thanksMessage || "Thank you! Our team will contact you soon.",
+          time: Date.now(),
+        },
       ]);
-    } catch {
-      setError(copy.failed);
+    } catch (err) {
+      setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -176,7 +278,7 @@ export default function Chat({ site: s, preview, token }) {
           <strong>{s.bot}</strong>
           <span>
             <i />
-            Online • Replies Instantly
+            Online - Typically replies instantly
           </span>
         </div>
         {!preview && (
@@ -184,124 +286,208 @@ export default function Chat({ site: s, preview, token }) {
             <button aria-label="Minimize" onClick={() => setView("minimized")}>
               <Minus size={19} />
             </button>
-            <button aria-label="Close" onClick={() => setView("closed")}>
+            <button
+              aria-label="Close"
+              onClick={() => (ended ? setView("closed") : setConfirm(true))}
+            >
               <X size={19} />
             </button>
           </div>
         )}
       </div>
-      <div className="mf-chat-log" role="log">
-        {s.logo && <img className="mf-client-logo" alt={s.name} src={s.logo} />}
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            className={"mf-chat-row " + (m.role === "user" ? "user" : "bot")}
-          >
-            {m.role === "assistant" && avatar()}
-            <div className="mf-chat-content">
+      {ended ? (
+        <div className="mf-chat-ended">
+          <strong>Chat ended</strong>
+          <p>{s.endMessage}</p>
+          <button className="mf-chat-restart" onClick={restart}>
+            Start New Chat
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="mf-chat-log" role="log">
+            {s.logo && (
+              <img className="mf-client-logo" alt={s.name} src={s.logo} />
+            )}
+            {messages.map((m, i) => (
               <div
-                dir="auto"
-                className={
-                  "mf-chat-bubble " + (m.role === "user" ? "user" : "bot")
-                }
+                key={i}
+                className={"mf-chat-row " + (m.role === "user" ? "user" : "bot")}
               >
-                {m.content}
-                {m.links?.length > 0 && (
-                  <div className="mf-chat-sources">
-                    {m.links.map((l) => (
-                      <a
-                        key={l.url}
-                        href={l.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {l.name} ↗
-                      </a>
-                    ))}
+                {m.role === "assistant" && avatar()}
+                <div className="mf-chat-content">
+                  <div
+                    dir="auto"
+                    className={
+                      "mf-chat-bubble " + (m.role === "user" ? "user" : "bot")
+                    }
+                  >
+                    {m.content}
+                    {m.links?.length > 0 && (
+                      <div className="mf-chat-sources">
+                        {m.links.map((l) => (
+                          <a
+                            key={l.url}
+                            href={l.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {l.name} ↗
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
+                  <time>{clock.format(m.time)}</time>
+                </div>
               </div>
-              <time>{clock.format(m.time)}</time>
-            </div>
+            ))}
+            {typing && (
+              <div className="mf-chat-row bot">
+                {avatar()}
+                <div className="mf-chat-typing">
+                  <span>{s.bot} is typing...</span>
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </div>
+            )}
+            {quote && (
+              <form onSubmit={submit} className="mf-chat-form" dir="auto">
+                <div>
+                  <strong>{s.form?.title || "Request a Quote"}</strong>
+                  <button
+                    type="button"
+                    onClick={() => setQuote(false)}
+                    aria-label="Close"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                {fields.map((field) => (
+                  <label key={field.id}>
+                    {field.label}
+                    {field.required ? " *" : ""}
+                    {field.type === "textarea" ? (
+                      <textarea
+                        name={field.id}
+                        required={field.required}
+                        placeholder={field.placeholder}
+                        defaultValue={saved[field.id] || ""}
+                        rows={3}
+                      />
+                    ) : field.type === "dropdown" ? (
+                      <select
+                        name={field.id}
+                        required={field.required}
+                        defaultValue={saved[field.id] || ""}
+                      >
+                        <option value="">Select</option>
+                        {field.options.map((option) => (
+                          <option key={option}>{option}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        name={field.id}
+                        required={field.required}
+                        placeholder={field.placeholder}
+                        defaultValue={saved[field.id] || ""}
+                        type={
+                          field.type === "phone"
+                            ? "tel"
+                            : field.type === "email"
+                              ? "email"
+                              : "text"
+                        }
+                      />
+                    )}
+                  </label>
+                ))}
+                <button disabled={busy || typing} type="submit">
+                  {busy ? "Sending…" : s.form?.submit || "Submit Request"}
+                </button>
+              </form>
+            )}
+            {askEnd && (
+              <div className="mf-chat-confirm inline">
+                <p>Do you want to end this chat?</p>
+                <button onClick={finish}>Yes, End Chat</button>
+                <button onClick={() => setAskEnd(false)}>No, Continue</button>
+              </div>
+            )}
+            {error && <div className="mf-chat-error">{error}</div>}
+            <div ref={end} />
           </div>
-        ))}
-        {typing && (
-          <div className="mf-chat-row bot">
-            {avatar()}
-            <div className="mf-chat-typing">
-              <i />
-              <i />
-              <i />
-            </div>
-          </div>
-        )}
-        {quote && (
-          <form onSubmit={submit} className="mf-chat-form" dir="auto">
-            <div>
-              <strong>{copy.title}</strong>
-              <button
-                type="button"
-                onClick={() => setQuote(false)}
-                aria-label={copy.close}
-              >
-                <X size={16} />
+          {!quote && (
+            <div className="mf-chat-quick">
+              {s.tagsEnabled &&
+                (s.tags || []).map((tag) => (
+                  <button
+                    key={tag.id}
+                    disabled={typing}
+                    onClick={() => ask(tag.message, /quote/i.test(tag.message))}
+                  >
+                    {tag.text}
+                  </button>
+                ))}
+              {!submitted &&
+                !(s.tagsEnabled &&
+                  (s.tags || []).some((tag) =>
+                    /quote/i.test(tag.text + tag.message),
+                  )) && (
+                  <button
+                    disabled={typing}
+                    onClick={() => ask(s.form?.title || "Request a Quote", true)}
+                  >
+                    {s.form?.title || "Request a Quote"}
+                  </button>
+                )}
+              <button disabled={typing || busy} onClick={() => setConfirm(true)}>
+                End Chat
               </button>
             </div>
-            {["name", "phone", "email"].map((k) => (
-              <label key={k}>
-                {copy[k]} *
-                <input
-                  required
-                  name={k}
-                  type={
-                    k === "phone" ? "tel" : k === "email" ? "email" : "text"
-                  }
-                />
-              </label>
-            ))}
-            <button disabled={busy || typing} type="submit">
-              {busy ? copy.sending : copy.submit}
+          )}
+          <form
+            className="mf-chat-compose"
+            onSubmit={(e) => {
+              e.preventDefault();
+              ask(draft);
+            }}
+          >
+            <input
+              maxLength={1200}
+              placeholder={"Ask " + s.bot + " anything…"}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
+            <button aria-label="Send" disabled={typing || busy || !draft.trim()}>
+              <Send size={18} />
             </button>
           </form>
-        )}
-        {error && <div className="mf-chat-error">{error}</div>}
-        <div ref={end} />
-      </div>
-      {!quote && (
-        <div className="mf-chat-quick">
-          {s.id === "mfconveyor" &&
-            [copy.belt, copy.roller].map((q) => (
-              <button key={q} disabled={typing} onClick={() => ask(q)}>
-                {q}
-              </button>
-            ))}
-          {!submitted && (
-            <button disabled={typing} onClick={() => ask(copy.title, true)}>
-              {copy.title}
-            </button>
+        </>
+      )}
+      {s.poweredBy?.enabled && (
+        <div className="mf-credit">
+          {s.poweredBy.url ? (
+            <a href={s.poweredBy.url} target="_blank" rel="noopener noreferrer">
+              {s.poweredBy.text}
+            </a>
+          ) : (
+            s.poweredBy.text
           )}
         </div>
       )}
-      <form
-        className="mf-chat-compose"
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask(draft);
-        }}
-      >
-        <input
-          maxLength={1200}
-          placeholder={label(copy.ask)}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-        />
-        <button aria-label="Send" disabled={typing || busy || !draft.trim()}>
-          <Send size={18} />
-        </button>
-      </form>
-      <div className="mf-credit">
-        Powered by <strong>farichat.com</strong>
-      </div>
+      {confirm && (
+        <div className="mf-chat-shade">
+          <div className="mf-chat-confirm">
+            <strong>Do you want to end this chat?</strong>
+            <button onClick={finish}>Yes, End Chat</button>
+            <button onClick={() => setConfirm(false)}>No, Continue</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -17,7 +17,7 @@
     frame.style.width = open
       ? phone
         ? "100vw"
-        : "424px"
+        : "436px"
       : state === "hello"
         ? "290px"
         : state === "minimized"
@@ -26,7 +26,7 @@
     frame.style.height = open
       ? phone
         ? "100dvh"
-        : "604px"
+        : "668px"
       : state === "hello"
         ? "205px"
         : "94px";
@@ -42,13 +42,33 @@
           { method: "POST", credentials: "omit" },
         );
         if (!r.ok) return;
-        const { token } = await r.json();
+        const { token, settings } = await r.json();
         frame.contentWindow.postMessage({ fariToken: token }, base);
+        if (settings)
+          frame.contentWindow.postMessage({ fariSettings: settings }, base);
       } catch {}
+    } else if (e.data?.fariLead) {
+      try {
+        localStorage.setItem("fari_lead", JSON.stringify(e.data.fariLead));
+      } catch {}
+      window.dispatchEvent(
+        new CustomEvent("fari-lead", { detail: e.data.fariLead }),
+      );
+      const lead = e.data.fariLead;
+      document
+        .querySelectorAll(
+          "input[name='name'],input[name='full_name'],input[name='phone'],input[name='email'],textarea[name='requirement']",
+        )
+        .forEach((el) => {
+          const key = el.name === "full_name" ? "name" : el.name;
+          if (lead[key] && !el.value) el.value = lead[key];
+        });
     } else if (
-      ["open", "hello", "closed", "minimized"].includes(e.data?.fariState)
+      ["open", "hello", "closed", "minimized", "ended"].includes(
+        e.data?.fariState,
+      )
     )
-      size(e.data.fariState);
+      size(e.data.fariState === "ended" ? "open" : e.data.fariState);
   });
   document.body.appendChild(frame);
 })();

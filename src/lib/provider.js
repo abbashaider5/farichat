@@ -42,13 +42,21 @@ function display(v) {
         : "Missing",
   };
 }
+let cached = null;
 export async function provider() {
+  if (cached && Date.now() - cached.at < 10000) return cached.value;
   const v = await read(path, {});
-  return { ...display(v), key: unlock(v.encrypted) };
+  const value = { ...display(v), key: unlock(v.encrypted) };
+  cached = { at: Date.now(), value };
+  return value;
+}
+export function forgetProvider() {
+  cached = null;
 }
 export async function configure(b) {
   if (b.action === "resetProvider") {
     await save(path, {});
+    forgetProvider();
     return display({});
   }
   const v = await read(path, {});
@@ -91,5 +99,6 @@ export async function configure(b) {
     encrypted: value ? seal(value) : v.encrypted,
   };
   await save(path, next);
+  forgetProvider();
   return display(next);
 }

@@ -1,5 +1,8 @@
 import { configure } from "../../lib/provider";
 import { installStatus } from "../../lib/install";
+import { loadSettings, saveSettings } from "../../lib/settings";
+import { deliverLead, sheetUrl } from "../../lib/sheets";
+import { forgetKnowledge } from "../../lib/knowledge";
 import {
   guard,
   check,
@@ -117,6 +120,40 @@ export default async function handler(req, res) {
       return res.json({ site: view(item) });
     }
     const client = await site(id);
+    if (a === "chatbot") {
+      const settings = await loadSettings(client);
+      if (!settings.sheet.url) settings.sheet.url = sheetUrl(client, settings);
+      return res.json({ settings });
+    }
+    if (a === "saveChatbot") {
+      const settings = await saveSettings(client, b.settings || b);
+      if (settings.bot !== client.bot || settings.greeting !== client.greeting) {
+        const next = all.map((row) =>
+          row.id === id
+            ? { ...row, bot: settings.bot, greeting: settings.greeting }
+            : row,
+        );
+        await save("platform/sites.json", next);
+      }
+      return res.json({ settings });
+    }
+    if (a === "testSheet") {
+      limit(req, "sheet", 6);
+      const settings = await loadSettings(client);
+      const delivery = await deliverLead(client, settings, {
+        name: "FariChat Test",
+        phone: "9999999999",
+        email: "test@farichat.com",
+        requirement: "Test connection",
+        summary: "Admin test row from FariChat.",
+        source: "Form",
+        session: "test-" + Date.now(),
+        datetime: new Date().toISOString(),
+        test: true,
+      });
+      check(delivery === "Sheets", "Could not write a test row. Check the Apps Script URL and deployment.", 400);
+      return res.json({ ok: true, delivery });
+    }
     if (a === "install") {
       if (b.check) limit(req, "install", 8);
       return res.json(await installStatus(client, b.check === true));
@@ -134,6 +171,7 @@ export default async function handler(req, res) {
         docs.filter((d) => d.id !== b.source),
       );
       await del("sites/" + id + "/data/" + b.source + ".json");
+      forgetKnowledge(id);
       return res.json({ ok: true });
     }
     return res.json({ site: view(client), sources: docs });

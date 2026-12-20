@@ -9,6 +9,7 @@ import {
   fail,
 } from "../../lib/server";
 import { markSeen } from "../../lib/install";
+import { loadSettings, publicSettings } from "../../lib/settings";
 export default async function start(req, res) {
   try {
     limit(req, "start", 40);
@@ -24,7 +25,10 @@ export default async function start(req, res) {
     if (!preview) markSeen(s.id, origin).catch(() => {});
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Cache-Control", "no-store");
-    res.json({ token: issue("widget:" + s.id + ":", 4) });
+    res.json({
+      token: issue("widget:" + s.id + ":", 4),
+      settings: publicSettings(s, await loadSettings(s)),
+    });
   } catch (e) {
     fail(e, res);
   }

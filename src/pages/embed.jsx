@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Chat from "../components/Chat";
 export async function getServerSideProps({ req, res, query }) {
   const { site, admin, clean } = await import("../lib/server");
+  const { loadSettings, publicSettings } = await import("../lib/settings");
   const preview = admin(req) && query.preview === "1";
   let s;
   try {
@@ -18,31 +19,25 @@ export async function getServerSideProps({ req, res, query }) {
     "frame-ancestors " + parents.join(" "),
   );
   res.setHeader("Cache-Control", "private, no-store");
-  const { id, name, bot, domain, navy, accent, greeting, avatar } = s;
   return {
     props: {
-      client: {
-        logo: s.logo || "",
-        id,
-        name,
-        bot,
-        domain,
-        navy,
-        accent,
-        greeting,
-        avatar,
-      },
+      client: publicSettings(s, await loadSettings(s)),
       preview,
     },
   };
 }
 export default function Embed({ client, preview }) {
   const [token, set] = useState("");
+  const [site, setSite] = useState(client);
   useEffect(() => {
+    function apply(b) {
+      if (b.token) set(b.token);
+      if (b.settings) setSite((prev) => ({ ...prev, ...b.settings }));
+    }
     if (preview) {
       fetch("/api/start?id=" + client.id, { method: "POST" })
         .then((r) => r.json())
-        .then((b) => set(b.token));
+        .then(apply);
       return;
     }
     if (parent === window) return;
@@ -55,6 +50,14 @@ export default function Embed({ client, preview }) {
         e.data?.fariToken
       )
         set(e.data.fariToken);
+      if (
+        e.source === parent &&
+        ["https://" + client.domain, "https://www." + client.domain].includes(
+          e.origin,
+        ) &&
+        e.data?.fariSettings
+      )
+        setSite((prev) => ({ ...prev, ...e.data.fariSettings }));
     }
     window.addEventListener("message", message);
     const ready = () => parent.postMessage("fari-ready", "*");
@@ -66,6 +69,6 @@ export default function Embed({ client, preview }) {
     };
   }, [client, preview]);
   return token ? (
-    <Chat key={client.id} site={client} preview={preview} token={token} />
+    <Chat key={site.id} site={site} preview={preview} token={token} />
   ) : null;
 }

@@ -8,6 +8,7 @@ import {
   fail,
   randomUUID,
 } from "../../lib/server";
+import { forgetKnowledge } from "../../lib/knowledge";
 import { embedTexts } from "../../lib/embeddings";
 export const config = {
   maxDuration: 60,
@@ -55,6 +56,7 @@ export default async function train(req, res) {
     };
     await save("sites/" + id + "/data/" + doc.id + ".json", rows);
     await save("sites/" + id + "/sources.json", [doc, ...docs]);
+    forgetKnowledge(id);
     res.json({ doc });
   } catch (e) {
     fail(e, res);

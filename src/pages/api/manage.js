@@ -1,4 +1,5 @@
 import { configure } from "../../lib/provider";
+import { installStatus } from "../../lib/install";
 import {
   guard,
   check,
@@ -48,6 +49,10 @@ export default async function handler(req, res) {
       return res.json(await configure(b));
     const all = await sites();
     if (a === "list") return res.json({ sites: all.map(view) });
+    if (a === "installs")
+      return res.json({
+        rows: await Promise.all(all.map((s) => installStatus(s))),
+      });
     const id = clean(b.id);
     check(
       valid(id),
@@ -112,6 +117,10 @@ export default async function handler(req, res) {
       return res.json({ site: view(item) });
     }
     const client = await site(id);
+    if (a === "install") {
+      if (b.check) limit(req, "install", 8);
+      return res.json(await installStatus(client, b.check === true));
+    }
     if (a === "events")
       return res.json(await events(id, clean(b.cursor, 1000) || undefined));
     const docs = await sources(id);

@@ -323,6 +323,50 @@ article,
   color: #906324;
   background: #fef4e6;
 }
+.app em.wait {
+  color: #3d5a80;
+  background: #eaf1ff;
+}
+.install-status.connected {
+  background: #f3fbf7;
+}
+.install-status.missing,
+.install-status.disabled {
+  background: #fffaf3;
+}
+.install-status .row {
+  align-items: flex-start;
+}
+.guide {
+  margin: 0;
+  padding-left: 20px;
+  color: #65758b;
+  line-height: 1.7;
+}
+.guide li + li {
+  margin-top: 8px;
+}
+.guide code {
+  font-size: 12px;
+  background: #f0f5f9;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+a.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #dae0e7;
+  border-radius: 9px;
+  background: white;
+  padding: 11px 15px;
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+}
+.tr.install-row {
+  grid-template-columns: minmax(0, 1fr) 160px 130px;
+}
 .inner {
   max-width: 1190px;
   margin: auto;
@@ -569,6 +613,12 @@ article,
   }
   .tr em {
     display: none;
+  }
+  .tr.install-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tr.install-row em {
+    display: inline-flex;
   }
   .pair {
     grid-template-columns: 1fr;

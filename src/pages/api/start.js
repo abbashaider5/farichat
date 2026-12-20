@@ -8,6 +8,7 @@ import {
   check,
   fail,
 } from "../../lib/server";
+import { markSeen } from "../../lib/install";
 export default async function start(req, res) {
   try {
     limit(req, "start", 40);
@@ -20,6 +21,7 @@ export default async function start(req, res) {
       "Domain not allowed",
       403,
     );
+    if (!preview) markSeen(s.id, origin).catch(() => {});
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Cache-Control", "no-store");
     res.json({ token: issue("widget:" + s.id + ":", 4) });

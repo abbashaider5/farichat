@@ -25,6 +25,9 @@ import {
   Download,
   Search,
   BarChart3,
+  KeyRound,
+  ExternalLink,
+  CircleAlert,
 } from "lucide-react";
 const pages = [
   ["Knowledge", BookOpen],
@@ -90,7 +93,10 @@ export default function Home() {
     [name, title] = useState(""),
     [text, write] = useState(""),
     [url, link] = useState("");
-  const [provider, setProvider] = useState(null);
+  const [provider, setProvider] = useState(null),
+    [area, setArea] = useState("site"),
+    [install, setInstall] = useState(null),
+    [installs, setInstalls] = useState([]);
   const s = sites?.find((v) => v.id === id);
   async function load(selected) {
     const { sites } = await api("list");
@@ -127,6 +133,7 @@ export default function Home() {
     setDocs([]);
     setEvents([]);
     setCursor("");
+    setInstall(null);
     search("");
     err("");
     api("detail", { id })
@@ -142,6 +149,10 @@ export default function Home() {
             setCursor(r.cursor);
           }
         })
+        .catch((e) => current && err(e.message));
+    if (tab === "Install")
+      api("install", { id })
+        .then((r) => current && setInstall(r))
         .catch((e) => current && err(e.message));
     return () => {
       current = false;
@@ -343,6 +354,50 @@ export default function Home() {
     '/widget.js" data-bot-id="' +
     id +
     '" defer></script>';
+  const installCopy = {
+    connected: {
+      title: "Chatbot connected",
+      text:
+        "The assistant loaded on " +
+        (install?.origin || s?.domain) +
+        (install?.lastSeen
+          ? " · last seen " + new Date(install.lastSeen).toLocaleString()
+          : "") +
+        ".",
+    },
+    installed: {
+      title: "Snippet found on the website",
+      text: "The install code is on the live site. Open " + s?.domain + " once so FariChat can confirm the chatbot loaded.",
+    },
+    missing: {
+      title: "Chatbot not connected",
+      text: "The install snippet was not found on " + s?.domain + ". Follow the steps below, then check again.",
+    },
+    unknown: {
+      title: "Connection not confirmed yet",
+      text: "Paste the snippet on the live website, then check the connection. Status updates after a visitor loads the chatbot.",
+    },
+    stale: {
+      title: "Chatbot not seen recently",
+      text:
+        "The assistant last loaded on " +
+        (install?.origin || s?.domain) +
+        (install?.lastSeen
+          ? " · " + new Date(install.lastSeen).toLocaleString()
+          : "") +
+        ". Open the live website, then check the connection again.",
+    },
+    disabled: {
+      title: "Widget disabled",
+      text: "Turn the widget on in Appearance before the chatbot can connect to " + s?.domain + ".",
+    },
+  };
+  const currentInstall = !install
+    ? {
+        title: "Checking connection",
+        text: "Loading the latest chatbot status for " + (s?.domain || "this website") + ".",
+      }
+    : installCopy[install.state] || installCopy.unknown;
   function extract(payload) {
     run(async () => {
       const data = await api("extract", { id, ...payload }, "extract");
@@ -388,6 +443,7 @@ export default function Home() {
             disabled={busy}
             onChange={(e) => {
               choose(e.target.value);
+              setArea("site");
               setTab("Knowledge");
               toggle(false);
             }}
@@ -403,14 +459,15 @@ export default function Home() {
           <Plus />
           Add website
         </button>
-        <h5>Workspace</h5>
+        <h5>Client website</h5>
         {pages.map(([label, Icon], i) => (
           <div key={label}>
-            {i === 4 && <h5>Configuration</h5>}
+            {i === 4 && <h5>Website setup</h5>}
             <button
               disabled={!s || busy}
-              className={label === tab ? "selected" : ""}
+              className={area === "site" && label === tab ? "selected" : ""}
               onClick={() => {
+                setArea("site");
                 setTab(label);
                 toggle(false);
               }}
@@ -420,17 +477,22 @@ export default function Home() {
             </button>
           </div>
         ))}
+        <h5>FariChat admin</h5>
         <button
           disabled={busy}
+          className={area === "admin" ? "selected" : ""}
           onClick={() =>
             run(async () => {
               setProvider(await api("provider"));
-              open("provider");
+              setInstalls((await api("installs")).rows);
+              setArea("admin");
+              setModal("");
+              toggle(false);
             })
           }
         >
-          <Settings2 />
-          Settings
+          <KeyRound />
+          Admin settings
         </button>
         <button
           className="exit"
@@ -450,24 +512,30 @@ export default function Home() {
           <button className="mobile" onClick={() => toggle(!menu)}>
             <PanelLeft />
           </button>
-          <span>Websites</span> /{" "}
+          <span>{area === "admin" ? "FariChat" : "Websites"}</span> /{" "}
           <strong>
-            {s?.logo && (
-              <img
-                src={s.logo}
-                alt=""
-                style={{
-                  width: 52,
-                  height: 28,
-                  objectFit: "contain",
-                  verticalAlign: "middle",
-                  marginRight: 8,
-                }}
-              />
+            {area === "admin" ? (
+              "Admin settings"
+            ) : (
+              <>
+                {s?.logo && (
+                  <img
+                    src={s.logo}
+                    alt=""
+                    style={{
+                      width: 52,
+                      height: 28,
+                      objectFit: "contain",
+                      verticalAlign: "middle",
+                      marginRight: 8,
+                    }}
+                  />
+                )}
+                {s?.name}
+              </>
             )}
-            {s?.name}
           </strong>
-          {s && (
+          {area !== "admin" && s && (
             <>
               <em className={s.active ? "" : "off"}>
                 {s.active ? "Enabled" : "Disabled"}
@@ -482,7 +550,154 @@ export default function Home() {
         <div className="inner">
           {!modal && banner}
           {notice && <div className="success">{notice}</div>}
-          {!s ? (
+          {area === "admin" ? (
+            <>
+              <div className="row">
+                <div>
+                  <h1>Admin settings</h1>
+                  <p>
+                    FariChat-wide Groq settings and website connection status.
+                    These controls apply to every client.
+                  </p>
+                </div>
+              </div>
+              <article className="padding">
+                {provider ? (
+                  <form
+                    key={provider.model + provider.temperature + provider.source}
+                    className="stack"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const form = new FormData(e.currentTarget);
+                      run(async () => {
+                        setProvider(
+                          await api("saveProvider", {
+                            key: form.get("key"),
+                            model: form.get("model"),
+                            temperature: Number(form.get("temperature")),
+                          }),
+                        );
+                        tell(
+                          "Groq settings verified and saved for all websites.",
+                        );
+                      });
+                    }}
+                  >
+                    <div>
+                      <strong>Groq · All websites</strong>
+                      <p>
+                        Key source: {provider.source}. Changes apply to new
+                        replies across all clients.
+                      </p>
+                    </div>
+                    <label>
+                      New API key
+                      <input
+                        name="key"
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder="Leave blank to keep the current key"
+                      />
+                    </label>
+                    <label>
+                      Chat model ID
+                      <input
+                        name="model"
+                        required
+                        defaultValue={provider.model}
+                      />
+                    </label>
+                    <label>
+                      Temperature · 0 focused, 1 creative
+                      <input
+                        name="temperature"
+                        type="number"
+                        min="0"
+                        max="1"
+                        step="0.01"
+                        required
+                        defaultValue={provider.temperature}
+                      />
+                    </label>
+                    <button className="primary" disabled={busy}>
+                      Verify and save <ArrowRight />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Remove the saved Groq override and use environment defaults for all websites?",
+                          )
+                        )
+                          run(async () => {
+                            setProvider(await api("resetProvider"));
+                            tell("Groq defaults restored.");
+                          });
+                      }}
+                    >
+                      Restore environment defaults
+                    </button>
+                  </form>
+                ) : (
+                  <p className="empty">Loading Groq settings…</p>
+                )}
+              </article>
+              <article>
+                <div className="row">
+                  <h2>Website connections</h2>
+                </div>
+                {installs.map((row) => (
+                  <div className="tr install-row" key={row.id}>
+                    <div className="source">
+                      <i>
+                        <Globe />
+                      </i>
+                      <div>
+                        {row.name}
+                        <small>{row.domain}</small>
+                      </div>
+                    </div>
+                    <em
+                      className={
+                        row.state === "connected"
+                          ? ""
+                          : row.state === "disabled" || row.state === "missing"
+                            ? "off"
+                            : "wait"
+                      }
+                    >
+                      {row.state === "connected"
+                        ? "Connected"
+                        : row.state === "installed"
+                          ? "Snippet found"
+                          : row.state === "disabled"
+                            ? "Disabled"
+                            : row.state === "missing"
+                              ? "Not connected"
+                              : row.state === "stale"
+                                ? "Not seen recently"
+                                : "Not confirmed"}
+                    </em>
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        choose(row.id);
+                        setArea("site");
+                        setTab("Install");
+                      }}
+                    >
+                      Open install
+                    </button>
+                  </div>
+                ))}
+                {!installs.length && (
+                  <p className="empty">Add a website to track chatbot installs.</p>
+                )}
+              </article>
+            </>
+          ) : !s ? (
             <button className="primary" onClick={() => open("new")}>
               Add your first website
             </button>
@@ -505,7 +720,8 @@ export default function Home() {
                         Leads: "Quote requests saved for " + s.domain + ".",
                         Appearance:
                           "Customize your assistant and control access.",
-                        Install: "Add the assistant to your website.",
+                        Install:
+                          "See whether the chatbot is connected and add it to your website.",
                         Insights:
                           "Activity for the loaded events, including preview chats.",
                       }[tab]
@@ -610,27 +826,118 @@ export default function Home() {
                 <article className="padding">{settings(false)}</article>
               )}
               {tab === "Install" && (
-                <article className="padding stack">
-                  <h2>Embed on {s.domain}</h2>
-                  <p>
-                    Paste this once before the closing body tag on each page.
-                    Only the registered HTTPS domain and its www version can
-                    embed this assistant.
-                  </p>
-                  <pre>{snippet}</pre>
-                  <button
-                    className="primary"
-                    onClick={() =>
-                      run(async () => {
-                        await navigator.clipboard.writeText(snippet);
-                        tell("Copied");
-                      })
+                <>
+                  <article
+                    className={
+                      "padding install-status " + (install?.state || "unknown")
                     }
                   >
-                    <Copy />
-                    Copy snippet
-                  </button>
-                </article>
+                    <div className="row">
+                      <div>
+                        <h2>{currentInstall.title}</h2>
+                        <p>{currentInstall.text}</p>
+                        {install?.checkError && <p>{install.checkError}</p>}
+                        {install?.foundOn && (
+                          <p>Snippet found on {install.foundOn}</p>
+                        )}
+                      </div>
+                      <em
+                        className={
+                          install?.state === "connected"
+                            ? ""
+                            : install?.state === "disabled" ||
+                                install?.state === "missing"
+                              ? "off"
+                              : "wait"
+                        }
+                      >
+                        {install?.state === "connected"
+                          ? "Connected"
+                          : install?.state === "installed"
+                            ? "Snippet found"
+                            : install?.state === "disabled"
+                              ? "Disabled"
+                              : install?.state === "missing"
+                                ? "Not connected"
+                                : install?.state === "stale"
+                                  ? "Not seen recently"
+                                  : "Not confirmed"}
+                      </em>
+                    </div>
+                    <div className="row">
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            setInstall(await api("install", { id, check: true }));
+                            tell("Connection checked.");
+                          })
+                        }
+                      >
+                        Check connection
+                      </button>
+                      <a
+                        className="link-btn"
+                        href={"https://" + s.domain}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink />
+                        Open website
+                      </a>
+                    </div>
+                  </article>
+                  <article className="padding stack">
+                    <h2>Install on {s.domain}</h2>
+                    <ol className="guide">
+                      <li>
+                        Copy the snippet below and paste it once before the
+                        closing <code>&lt;/body&gt;</code> tag on every page, or
+                        in the site-wide footer.
+                      </li>
+                      <li>
+                        The website must use HTTPS. Only {s.domain} and
+                        www.{s.domain} can load this chatbot.
+                      </li>
+                      <li>
+                        Keep the widget enabled in Appearance. If the site uses
+                        a Content Security Policy, allow this FariChat origin
+                        for scripts, connections and frames.
+                      </li>
+                      <li>
+                        Open the live website, then use Check connection. Status
+                        becomes Connected after the chatbot loads on the site.
+                      </li>
+                    </ol>
+                    <pre>{snippet}</pre>
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        run(async () => {
+                          await navigator.clipboard.writeText(snippet);
+                          tell("Copied");
+                        })
+                      }
+                    >
+                      <Copy />
+                      Copy snippet
+                    </button>
+                  </article>
+                  <div className="tip">
+                    <CircleAlert />
+                    <div>
+                      <h3>How connection status works</h3>
+                      <p>
+                        Connected means a visitor loaded the chatbot on the
+                        registered domain. Snippet found means the install code
+                        is on the homepage, but the widget has not loaded yet.
+                        Preview in this dashboard does not count as a live
+                        connection.
+                      </p>
+                    </div>
+                  </div>
+                </>
               )}
               {tab === "Insights" &&
                 stats([
@@ -684,13 +991,11 @@ export default function Home() {
           <div className={"modal " + modal}>
             <div className="row">
               <h2>
-                {modal === "provider"
-                  ? "Settings"
-                  : modal === "train"
-                    ? "Add training source"
-                    : modal === "preview"
-                      ? "Test assistant"
-                      : "Add website"}
+                {modal === "train"
+                  ? "Add training source"
+                  : modal === "preview"
+                    ? "Test assistant"
+                    : "Add website"}
               </h2>
               <button onClick={close} disabled={busy}>
                 <X />
@@ -698,78 +1003,6 @@ export default function Home() {
             </div>
             {banner}
             {modal === "new" && settings(true)}
-            {modal === "provider" && provider && (
-              <form
-                className="stack"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const data = new FormData(e.currentTarget);
-                  run(async () => {
-                    await api("saveProvider", {
-                      key: data.get("key"),
-                      model: data.get("model"),
-                      temperature: Number(data.get("temperature")),
-                    });
-                    close();
-                    tell("Groq settings verified and saved for all websites.");
-                  });
-                }}
-              >
-                <div>
-                  <strong>Groq · All websites</strong>
-                  <p>
-                    Key source: {provider.source}. Changes apply to new replies
-                    across all clients.
-                  </p>
-                </div>
-                <label>
-                  New API key
-                  <input
-                    name="key"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="Leave blank to keep the current key"
-                  />
-                </label>
-                <label>
-                  Chat model ID
-                  <input name="model" required defaultValue={provider.model} />
-                </label>
-                <label>
-                  Temperature · 0 focused, 1 creative
-                  <input
-                    name="temperature"
-                    type="number"
-                    min="0"
-                    max="1"
-                    step="0.01"
-                    required
-                    defaultValue={provider.temperature}
-                  />
-                </label>
-                <button className="primary" disabled={busy}>
-                  Verify and save <ArrowRight />
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "Remove the saved Groq override and use environment defaults for all websites?",
-                      )
-                    )
-                      run(async () => {
-                        await api("resetProvider");
-                        close();
-                        tell("Groq defaults restored.");
-                      });
-                  }}
-                >
-                  Restore environment defaults
-                </button>
-              </form>
-            )}
             {modal === "preview" && (
               <iframe
                 title="Assistant preview"

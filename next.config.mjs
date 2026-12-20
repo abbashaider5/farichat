@@ -19,7 +19,15 @@ export default {
     "undici",
     "cheerio",
   ],
-  outputFileTracingIncludes: { "/api/chat": model, "/api/train": model },
+  outputFileTracingIncludes: {
+    "/api/chat": model,
+    "/api/train": model,
+    "/api/extract": [
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+      "./node_modules/@napi-rs/canvas/**/*",
+      "./node_modules/@napi-rs/canvas-linux-x64-gnu/**/*",
+    ],
+  },
   async headers() {
     return [
       {

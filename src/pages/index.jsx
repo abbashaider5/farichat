@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import {
@@ -26,78 +26,90 @@ const features = [
   [
     MessageCircle,
     "Website chat widget",
-    "A compact floating chat sits on your website, the same way professional live-chat tools work. Visitors open it, ask a question, and keep browsing.",
+    "Visitors can ask a question and keep browsing without leaving the page.",
   ],
   [
     BookOpen,
     "Answers from your knowledge",
-    "Train FariChat with your pages, FAQs, and documents. The assistant replies from those facts, so visitors get useful answers about your business.",
+    "Use your pages, FAQs and documents to answer questions about your business.",
   ],
   [
     ClipboardList,
-    "Lead Form in chat",
-    "Ask for name, phone, and email before or after the first message. Details stay saved, so the same visitor is not asked twice in one session.",
+    "Lead capture",
+    "Choose when to ask for a name, phone number and email. Ask just once per session.",
   ],
   [
     FileText,
-    "Quote Form for price requests",
-    "When a visitor asks for a price or quote, FariChat opens a quote form. Your team can follow up with a proper quotation.",
+    "Quote requests",
+    "Open a quote form when a visitor asks about pricing. Your team can follow up with a tailored offer.",
   ],
   [
     Sheet,
-    "Google Sheet delivery",
-    "Every submitted form can land in your Google Sheet, with Form Type showing whether it was a Lead Form or a Quote Form.",
+    "Google Sheets integration",
+    "Send each submission to Google Sheets with a label for leads or quote requests.",
   ],
   [
     Palette,
     "Brand colors and copy",
-    "Set the header color, accent color, bot name, greeting, avatar, quick tags, and Powered by line from the admin workspace.",
+    "Customize the colors, avatar, greeting, quick replies and branding for each website.",
   ],
   [
     MessagesSquare,
     "Conversations and leads",
-    "Review chats, captured leads, and insights in one private workspace. Your team can see what visitors asked and who shared contact details.",
+    "Review visitor questions and contact details together in your private workspace.",
   ],
   [
     Code2,
     "Simple website install",
-    "Copy one script onto your website. FariChat shows install status, so you can confirm the widget is connected.",
+    "Add one script to your website and check the connection in your dashboard.",
   ],
   [
     ShieldCheck,
     "Safe, controlled replies",
-    "FariChat replies in English and never shares prices in chat. Missing facts stay missing, and quote requests go to your form.",
+    "Keep prices out of chat and route pricing questions to your quote form.",
   ],
 ];
 
 const helps = [
   [
     "01",
-    "Answer visitors while your team is busy",
+    "Answer questions anytime",
     "FariChat greets people on your website, explains products and services, and points them to the right next step at any hour.",
   ],
   [
     "02",
-    "Turn chats into contactable leads",
+    "Collect contact details",
     "The Lead Form collects name, phone, and email inside the conversation. Your sales team gets a real person to call, not an anonymous chat.",
   ],
   [
     "03",
-    "Handle quote requests the right way",
+    "Route quote requests",
     "Price questions stay professional. The assistant does not invent a number. It opens the Quote Form so your team can send the quotation.",
   ],
   [
     "04",
-    "Keep the website experience clean",
+    "Match your brand",
     "The widget stays compact on desktop, uses your colors, and includes quick tags such as product questions and Request a Quote.",
   ],
 ];
 
 const steps = [
-  ["Add your website", "Create the site in the FariChat workspace and set the assistant name, greeting, and brand colors."],
-  ["Train the knowledge", "Add company pages, FAQs, and documents so replies stay tied to your real information."],
-  ["Choose the form", "Turn on the Lead Form or the Quote Form, then connect Google Sheet if you want rows delivered automatically."],
-  ["Install the widget", "Paste the script on your website. Visitors can chat, share details, and request a quote from the same window."],
+  [
+    "Add your website",
+    "Create the site in the FariChat workspace and set the assistant name, greeting, and brand colors.",
+  ],
+  [
+    "Add your content",
+    "Add company pages, FAQs, and documents so replies stay tied to your real information.",
+  ],
+  [
+    "Choose the form",
+    "Turn on the Lead Form or the Quote Form, then connect Google Sheet if you want rows delivered automatically.",
+  ],
+  [
+    "Install the widget",
+    "Paste the script on your website. Visitors can chat, share details, and request a quote from the same window.",
+  ],
 ];
 
 function Logo() {
@@ -117,7 +129,12 @@ function ChatMock({ mode = "chat" }) {
   const form = mode !== "chat";
   const quote = mode === "quote";
   return (
-    <div className={"lp-chat" + (form ? " form" : "")} aria-hidden="true">
+    <div
+      className={"lp-chat" + (form ? " form" : "")}
+      role="img"
+      aria-label={mode + " widget example"}
+      inert={true}
+    >
       <div className="lp-chat-head">
         <img src="/fareen-avatar.svg" alt="" />
         <div>
@@ -154,8 +171,8 @@ function ChatMock({ mode = "chat" }) {
             <img src="/fareen-avatar.svg" alt="" />
             <div>
               <p>
-                We design belt and roller conveyor systems for material handling.
-                I can explain the options, or you can request a quote.
+                We make belt and roller conveyors. What materials do you need to
+                move?
               </p>
               <time>10:25 AM</time>
             </div>
@@ -164,11 +181,7 @@ function ChatMock({ mode = "chat" }) {
         {form && (
           <div className="lp-chat-form">
             <div>
-              <strong>
-                {quote
-                  ? "Get a Quote"
-                  : "Please share your details to start chat"}
-              </strong>
+              <strong>{quote ? "Get a Quote" : "Your contact details"}</strong>
               <small>
                 {quote
                   ? "Share your details and our team will send a quote."
@@ -190,17 +203,22 @@ function ChatMock({ mode = "chat" }) {
             {quote && (
               <label>
                 Requirement
-                <textarea readOnly placeholder="Tell us what you need" rows={1} />
+                <textarea
+                  readOnly
+                  placeholder="Tell us what you need"
+                  rows={1}
+                />
               </label>
             )}
-            <button type="button">{quote ? "Request Quote" : "Start Chat"}</button>
+            <button type="button">
+              {quote ? "Request Quote" : "Start Chat"}
+            </button>
           </div>
         )}
       </div>
       {mode === "chat" && (
         <div className="lp-chat-quick">
-          <span>Belt Conveyor</span>
-          <span>Roller Conveyor</span>
+          <span>Explore products</span>
           <span>Request a Quote</span>
         </div>
       )}
@@ -216,7 +234,37 @@ function ChatMock({ mode = "chat" }) {
 }
 
 export default function Home() {
+  useEffect(() => {
+    if (
+      !window.IntersectionObserver ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach(({ target, isIntersecting }) => {
+          if (!isIntersecting) return;
+          target.classList.add("lp-reveal");
+          observer.unobserve(target);
+        });
+      },
+      { threshold: 0.06 },
+    );
+    document
+      .querySelectorAll(
+        ".lp-section article,.lp-section h2,.lp-admin-card,.lp-cta-inner",
+      )
+      .forEach((node, i) => {
+        node.style.setProperty(
+          "--delay",
+          node.tagName === "ARTICLE" ? (i % 3) * 55 + "ms" : "0ms",
+        );
+        observer.observe(node);
+      });
+    return () => observer.disconnect();
+  }, []);
   const [menu, setMenu] = useState(false);
+  const [mode, setMode] = useState("chat");
   const close = () => setMenu(false);
   return (
     <div className="lp">
@@ -230,7 +278,12 @@ export default function Home() {
         <link rel="icon" href="/fareen-avatar.svg" />
       </Head>
 
-      <header className="lp-nav">
+      <header
+        className="lp-nav"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") close();
+        }}
+      >
         <div className="lp-wrap lp-nav-inner">
           <Logo />
           <nav className={menu ? "open" : ""}>
@@ -241,7 +294,7 @@ export default function Home() {
               Features
             </a>
             <a href="#chat-ui" onClick={close}>
-              Chat UI
+              Demo
             </a>
             <a href="#setup" onClick={close}>
               Setup
@@ -256,6 +309,7 @@ export default function Home() {
           <button
             className="lp-menu"
             type="button"
+            aria-expanded={menu}
             aria-label={menu ? "Close menu" : "Open menu"}
             onClick={() => setMenu(!menu)}
           >
@@ -269,75 +323,47 @@ export default function Home() {
           <div className="lp-wrap lp-hero-grid">
             <div>
               <p className="lp-kicker">
-                <Sparkles size={14} /> A TechGlobiz product
+                <Sparkles size={14} /> AI website chat by TechGlobiz
               </p>
-              <h1>Your website’s AI assistant for answers, leads, and quotes.</h1>
+              <h1>
+                Turn website chats into <span>sales leads.</span>
+              </h1>
               <p className="lp-lead">
-                FariChat sits on your website as a professional chat widget.
-                Visitors ask questions, get clear replies from your knowledge,
-                and share their details when they want a callback or a quote.
+                FariChat answers questions using your company’s content,
+                captures contact details and sends quote requests to your team.
               </p>
               <div className="lp-actions">
                 <a className="lp-btn primary" href="#contact">
                   Talk to TechGlobiz <ArrowRight size={16} />
                 </a>
                 <a className="lp-btn" href="#chat-ui">
-                  See the chat UI
+                  Explore the demo
                 </a>
               </div>
               <ul className="lp-pills">
                 <li>
-                  <Check size={14} /> 24/7 website chat
+                  <Check size={14} /> 24/7 chat
                 </li>
                 <li>
-                  <Check size={14} /> Lead and quote forms
+                  <Check size={14} /> In-chat forms
                 </li>
                 <li>
-                  <Check size={14} /> Google Sheet ready
+                  <Check size={14} /> Google Sheets
                 </li>
               </ul>
             </div>
             <div className="lp-hero-visual">
-              <div className="lp-browser">
-                <div className="lp-browser-bar">
-                  <i />
-                  <i />
-                  <i />
-                  <span>yourcompany.com</span>
+              <ChatMock />
+              <div className="lp-float">
+                <i>
+                  <Sheet size={20} />
+                </i>
+                <div>
+                  <strong>New lead saved</strong>
+                  <span>Google Sheets</span>
                 </div>
-                <div className="lp-browser-page">
-                  <div className="lp-fake-site">
-                    <b>Your Company</b>
-                    <p>Products, services, and a clear way to get in touch.</p>
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                  <ChatMock />
-                  <div className="lp-launcher">
-                    <img src="/fareen-avatar.svg" alt="" />
-                  </div>
-                </div>
+                <Check size={16} />
               </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="lp-trust">
-          <div className="lp-wrap lp-trust-inner">
-            <p>
-              FariChat is designed and built by{" "}
-              <a href="https://www.techglobiz.com" target="_blank" rel="noreferrer">
-                TechGlobiz
-              </a>
-              , a software company that builds websites, custom software, and AI
-              chat products for businesses.
-            </p>
-            <div>
-              <span>Website widget</span>
-              <span>Lead capture</span>
-              <span>Quote requests</span>
-              <span>Admin workspace</span>
             </div>
           </div>
         </section>
@@ -345,7 +371,7 @@ export default function Home() {
         <section className="lp-section" id="helps">
           <div className="lp-wrap">
             <p className="lp-kicker">How FariChat helps</p>
-            <h2>Give every visitor a fast, professional conversation.</h2>
+            <h2>From first question to follow-up</h2>
             <p className="lp-section-lead">
               FariChat is built for business websites that need more than a
               contact form. It answers common questions, collects the right
@@ -366,10 +392,11 @@ export default function Home() {
         <section className="lp-section alt" id="features">
           <div className="lp-wrap">
             <p className="lp-kicker">Features</p>
-            <h2>Everything needed to run AI chat on a live website.</h2>
+            <h2>One workspace for your website chat</h2>
             <p className="lp-section-lead">
               The public widget, forms, Google Sheet, and private admin tools
-              work together, so setup stays simple and follow-up stays organized.
+              work together, so setup stays simple and follow-up stays
+              organized.
             </p>
             <div className="lp-feature-grid">
               {features.map(([Icon, title, text]) => (
@@ -386,36 +413,51 @@ export default function Home() {
         </section>
 
         <section className="lp-section" id="chat-ui">
-          <div className="lp-wrap">
-            <p className="lp-kicker">Chat UI</p>
-            <h2>This is how the chat looks on your website.</h2>
-            <p className="lp-section-lead">
-              Visitors see a compact chat window with your colors, the assistant
-              name, quick tags, and in-chat forms. The same layout is used on
-              desktop, and phones can open it full screen.
-            </p>
-            <div className="lp-ui-grid">
-              <figure>
-                <ChatMock />
-                <figcaption>
-                  <strong>Live conversation</strong>
-                  Greeting, product answers, timestamps, and quick tags.
-                </figcaption>
-              </figure>
-              <figure>
-                <ChatMock mode="lead" />
-                <figcaption>
-                  <strong>Lead Form</strong>
-                  Name, phone, and email collected inside the chat.
-                </figcaption>
-              </figure>
-              <figure>
-                <ChatMock mode="quote" />
-                <figcaption>
-                  <strong>Quote Form</strong>
-                  Price and quote requests open a dedicated form.
-                </figcaption>
-              </figure>
+          <div className="lp-wrap lp-showcase">
+            <div>
+              <p className="lp-kicker">Demo</p>
+              <h2>See the conversation in action</h2>
+              <p className="lp-section-lead">
+                Visitors see a compact chat window with your colors, the
+                assistant name, quick tags, and in-chat forms. The same layout
+                is used on desktop, and phones can open it full screen.
+              </p>
+              <div
+                className="lp-modes"
+                role="group"
+                aria-label="Widget preview"
+              >
+                {[
+                  [
+                    "chat",
+                    "Conversation",
+                    "See how Fari answers a product question.",
+                  ],
+                  [
+                    "lead",
+                    "Lead form",
+                    "Collect a name, phone number and email in chat.",
+                  ],
+                  [
+                    "quote",
+                    "Quote form",
+                    "Let visitors describe what they need for a quote.",
+                  ],
+                ].map(([key, label, desc]) => (
+                  <button
+                    type="button"
+                    key={key}
+                    aria-pressed={mode === key}
+                    onClick={() => setMode(key)}
+                  >
+                    <strong>{label}</strong>
+                    <span>{desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="lp-demo" aria-live="polite">
+              <ChatMock key={mode} mode={mode} />
             </div>
           </div>
         </section>
@@ -423,7 +465,7 @@ export default function Home() {
         <section className="lp-section alt" id="setup">
           <div className="lp-wrap">
             <p className="lp-kicker">Setup</p>
-            <h2>From workspace to a live widget in four steps.</h2>
+            <h2>Go live in four steps</h2>
             <div className="lp-steps">
               {steps.map(([title, text], i) => (
                 <article key={title}>
@@ -440,7 +482,8 @@ export default function Home() {
                   <h3>Private admin workspace</h3>
                   <p>
                     Appearance, chatbot settings, forms, Google Sheet, install
-                    status, conversations, and leads stay behind the admin login.
+                    status, conversations, and leads stay behind the admin
+                    login.
                   </p>
                 </div>
               </div>
@@ -495,12 +538,16 @@ export default function Home() {
           <div>
             <strong>Product</strong>
             <a href="#features">Features</a>
-            <a href="#chat-ui">Chat UI</a>
+            <a href="#chat-ui">Demo</a>
             <Link href="/admin">Admin login</Link>
           </div>
           <div>
             <strong>Company</strong>
-            <a href="https://www.techglobiz.com" target="_blank" rel="noreferrer">
+            <a
+              href="https://www.techglobiz.com"
+              target="_blank"
+              rel="noreferrer"
+            >
               TechGlobiz
             </a>
             <a href="mailto:contact@techglobiz.com">contact@techglobiz.com</a>
